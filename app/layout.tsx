@@ -2,7 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { AuthProvider } from "@/contexts/AuthContext";
-import { Toaster } from "@/components/ui/sonner";
+import { DeviceToaster } from "@/components/DeviceToaster";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { GuestMode } from "@/components/guest/GuestMode";
 
@@ -14,12 +14,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // Lets the tab bar reach the bottom edge of phones without a home button.
+  // Lets the phone's tab bar reach the bottom edge of the screen.
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f5f7" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b1119" },
-  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -34,7 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           <AuthProvider>
             <GuestMode>{children}</GuestMode>
-            <Toaster />
+            <DeviceToaster />
           </AuthProvider>
         </ThemeProvider>
       </body>

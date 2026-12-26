@@ -35,11 +35,8 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { Loader2, MapPin } from "lucide-react";
+import { AlertCircle, Loader2, Building2, User, MapPin, Send, MessageSquare, Briefcase } from "lucide-react";
 import { SenderEmail } from "@/types";
-import { ErrorMessage } from "@/components/shared/ErrorMessage";
-import { StatusDot } from "@/components/shared/StatusDot";
-import { emailStatus, temperature } from "@/lib/statusTone";
 import { SenderEmailSelect } from "@/components/sender-emails/SenderEmailSelect";
 
 interface EmailDetailModalProps {
@@ -48,9 +45,21 @@ interface EmailDetailModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUpdate: () => void;
-  /** Adds a delete button. */
-  onDelete?: (email: Email) => void;
 }
+
+const statusColors: Record<string, { bg: string; text: string }> = {
+  sent: { bg: "bg-blue-100", text: "text-blue-800" },
+  replied: { bg: "bg-green-100", text: "text-green-800" },
+  bounced: { bg: "bg-red-100", text: "text-red-800" },
+  researched: { bg: "bg-yellow-100", text: "text-yellow-800" },
+  scheduled: { bg: "bg-amber-100", text: "text-amber-800" },
+};
+
+const classificationColors: Record<string, string> = {
+  hot: "bg-red-100 text-red-800",
+  warm: "bg-orange-100 text-orange-800",
+  cold: "bg-blue-100 text-blue-800",
+};
 
 const editSchema = z.object({
   lead_name: z.string().optional(),
@@ -78,14 +87,7 @@ const editSchema = z.object({
 
 type EditFormValues = z.infer<typeof editSchema>;
 
-export function EmailDetailModal({
-  email,
-  senderEmails = [],
-  open,
-  onOpenChange,
-  onUpdate,
-  onDelete,
-}: EmailDetailModalProps) {
+export function EmailDetailModal({ email, senderEmails = [], open, onOpenChange, onUpdate }: EmailDetailModalProps) {
   const form = useForm<EditFormValues>({
     resolver: zodResolver(editSchema),
     defaultValues: getDefaults(email),
@@ -153,20 +155,41 @@ export function EmailDetailModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-w-2xl flex-col overflow-hidden max-sm:h-[92dvh] sm:max-h-[90vh]">
-        <DialogHeader>
-          <DialogTitle className="text-2xl font-bold">{email.lead_name || email.company}</DialogTitle>
-          <DialogDescription>{email.lead_name ? email.company : email.email}</DialogDescription>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
-            <StatusDot {...emailStatus(email.status)} />
-            <StatusDot {...temperature(email.lead_classification)} />
-            {email.campaign_name && <span>{email.campaign_name}</span>}
-            {email.date_sent && <span>Sent {formatDateOnly(email.date_sent)}</span>}
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-hidden flex flex-col">
+        <DialogHeader className="pb-4 border-b">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
+              <Building2 className="h-5 w-5 text-primary" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <DialogTitle className="text-lg">Edit Information</DialogTitle>
+              <DialogDescription className="text-sm text-muted-foreground truncate">
+                {email.company}
+              </DialogDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge className={statusColors[email.status]?.bg || "bg-gray-100"}>
+                <span className={statusColors[email.status]?.text || "text-gray-800"}>
+                  {email.status}
+                </span>
+              </Badge>
+              <Badge className={classificationColors[email.lead_classification] || "bg-gray-100"}>
+                {email.lead_classification}
+              </Badge>
+            </div>
+          </div>
+          <div className="flex gap-4 text-xs text-muted-foreground mt-2">
+            <span>Created: {formatDateOnly(email.created_at)}</span>
+            {email.date_sent && <span>Sent: {formatDate(email.date_sent)}</span>}
+            {email.campaign_name && <span>Campaign: {email.campaign_name}</span>}
           </div>
         </DialogHeader>
 
         {form.formState.errors.root && (
-          <ErrorMessage message={form.formState.errors.root.message ?? "Failed to save changes"} />
+          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 mx-1">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {form.formState.errors.root.message}
+          </div>
         )}
 
         <Form {...form}>
@@ -175,15 +198,30 @@ export function EmailDetailModal({
             className="flex flex-col flex-1 overflow-hidden"
           >
             <Tabs defaultValue="general" className="flex flex-col flex-1 overflow-hidden">
-              <TabsList className="flex w-full shrink-0 [&>button]:flex-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-[13px]">
-                <TabsTrigger value="general">Details</TabsTrigger>
-                <TabsTrigger value="location">Location</TabsTrigger>
-                <TabsTrigger value="email-config">Sending</TabsTrigger>
-                <TabsTrigger value="replies">Replies</TabsTrigger>
-                <TabsTrigger value="deal">Deal</TabsTrigger>
+              <TabsList className="w-full grid grid-cols-5 shrink-0">
+                <TabsTrigger value="general" className="text-xs gap-1">
+                  <User className="h-3.5 w-3.5" />
+                  General
+                </TabsTrigger>
+                <TabsTrigger value="location" className="text-xs gap-1">
+                  <MapPin className="h-3.5 w-3.5" />
+                  Location
+                </TabsTrigger>
+                <TabsTrigger value="email-config" className="text-xs gap-1">
+                  <Send className="h-3.5 w-3.5" />
+                  Email Config
+                </TabsTrigger>
+                <TabsTrigger value="replies" className="text-xs gap-1">
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  Replies
+                </TabsTrigger>
+                <TabsTrigger value="deal" className="text-xs gap-1">
+                  <Briefcase className="h-3.5 w-3.5" />
+                  Deal
+                </TabsTrigger>
               </TabsList>
 
-              <div className="-mx-1 mt-4 flex-1 overflow-y-auto px-1 pb-1">
+              <div className="flex-1 overflow-y-auto mt-4 pr-1">
                 {/* General Tab */}
                 <TabsContent value="general" className="mt-0 space-y-4">
                   <div className="grid grid-cols-2 gap-4">
@@ -192,7 +230,7 @@ export function EmailDetailModal({
                       name="lead_name"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">Name</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Lead Name</FormLabel>
                           <FormControl>
                             <Input placeholder="Contact name" {...field} />
                           </FormControl>
@@ -205,7 +243,7 @@ export function EmailDetailModal({
                       name="email"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">Email</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Email</FormLabel>
                           <FormControl>
                             <Input placeholder="email@example.com" {...field} />
                           </FormControl>
@@ -221,7 +259,7 @@ export function EmailDetailModal({
                       name="phone"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">Phone</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Phone</FormLabel>
                           <FormControl>
                             <Input placeholder="+1 (555) 000-0000" {...field} />
                           </FormControl>
@@ -234,8 +272,8 @@ export function EmailDetailModal({
                       name="classification"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Interest
+                          <FormLabel className="text-xs text-muted-foreground">
+                            Classification
                           </FormLabel>
                           <Select onValueChange={field.onChange} value={field.value}>
                             <FormControl>
@@ -255,14 +293,14 @@ export function EmailDetailModal({
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                  <div className="grid grid-cols-3 gap-4">
                     <FormField
                       control={form.control}
                       name="lead_category"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Category
+                          <FormLabel className="text-xs text-muted-foreground">
+                            Lead Category
                           </FormLabel>
                           <FormControl>
                             <Input placeholder="Category" {...field} />
@@ -276,8 +314,8 @@ export function EmailDetailModal({
                       name="client_tag"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Tag
+                          <FormLabel className="text-xs text-muted-foreground">
+                            Client Tag
                           </FormLabel>
                           <FormControl>
                             <Input placeholder="Tag" {...field} />
@@ -291,8 +329,8 @@ export function EmailDetailModal({
                       name="client_step"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Step
+                          <FormLabel className="text-xs text-muted-foreground">
+                            Client Steps
                           </FormLabel>
                           <Select
                             onValueChange={(val) => field.onChange(val === "none" ? "" : val)}
@@ -304,12 +342,12 @@ export function EmailDetailModal({
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              <SelectItem value="none">None</SelectItem>
-                              <SelectItem value="first_send">First send</SelectItem>
-                              <SelectItem value="follow_1">Follow-up 1</SelectItem>
-                              <SelectItem value="follow_2">Follow-up 2</SelectItem>
-                              <SelectItem value="follow_3">Follow-up 3</SelectItem>
-                              <SelectItem value="finished">Finished</SelectItem>
+                              <SelectItem value="none">-</SelectItem>
+                              <SelectItem value="first_send">first_send</SelectItem>
+                              <SelectItem value="follow_1">follow_1</SelectItem>
+                              <SelectItem value="follow_2">follow_2</SelectItem>
+                              <SelectItem value="follow_3">follow_3</SelectItem>
+                              <SelectItem value="finished">finished</SelectItem>
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -323,7 +361,7 @@ export function EmailDetailModal({
                     name="notes"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">Notes</FormLabel>
+                        <FormLabel className="text-xs text-muted-foreground">Notes</FormLabel>
                         <FormControl>
                           <Textarea
                             placeholder="Add notes about this lead..."
@@ -337,20 +375,20 @@ export function EmailDetailModal({
                   />
 
                   {/* Read-only info */}
-                  <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted p-3.5 text-sm">
+                  <div className="grid grid-cols-2 gap-3 rounded-lg border p-3 text-sm bg-muted/30">
                     <div>
-                      <p className="text-[13px] text-muted-foreground">Region</p>
-                      <p className="font-medium">{email.region || "None"}</p>
+                      <p className="text-xs text-muted-foreground">Region</p>
+                      <p className="font-medium">{email.region || "—"}</p>
                     </div>
                     <div>
-                      <p className="text-[13px] text-muted-foreground">Industry</p>
-                      <p className="font-medium">{email.industry || "None"}</p>
+                      <p className="text-xs text-muted-foreground">Industry</p>
+                      <p className="font-medium">{email.industry || "—"}</p>
                     </div>
                   </div>
 
                   {email.keywords.length > 0 && (
                     <div>
-                      <p className="text-[13px] text-muted-foreground mb-2">Keywords</p>
+                      <p className="text-xs text-muted-foreground mb-2">Keywords</p>
                       <div className="flex flex-wrap gap-1.5">
                         {email.keywords.map((kw, idx) => (
                           <Badge key={idx} variant="secondary" className="text-xs">
@@ -370,7 +408,7 @@ export function EmailDetailModal({
                       name="city"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">City</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">City</FormLabel>
                           <FormControl>
                             <Input placeholder="City" {...field} />
                           </FormControl>
@@ -383,7 +421,7 @@ export function EmailDetailModal({
                       name="state"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">State</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">State</FormLabel>
                           <FormControl>
                             <Input placeholder="State" {...field} />
                           </FormControl>
@@ -398,7 +436,7 @@ export function EmailDetailModal({
                     name="address"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">Address</FormLabel>
+                        <FormLabel className="text-xs text-muted-foreground">Address</FormLabel>
                         <FormControl>
                           <Input placeholder="Full address" {...field} />
                         </FormControl>
@@ -412,8 +450,8 @@ export function EmailDetailModal({
                     name="google_maps_url"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">
-                          Google Maps link
+                        <FormLabel className="text-xs text-muted-foreground">
+                          Google Maps URL
                         </FormLabel>
                         <FormControl>
                           <Input placeholder="https://maps.google.com/..." {...field} />
@@ -428,7 +466,7 @@ export function EmailDetailModal({
                       href={email.google_maps_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-link hover:underline"
+                      className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline"
                     >
                       <MapPin className="h-3.5 w-3.5" />
                       View on Google Maps
@@ -443,8 +481,8 @@ export function EmailDetailModal({
                     name="sender_email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">
-                          Sender email
+                        <FormLabel className="text-xs text-muted-foreground">
+                          Sender Email
                         </FormLabel>
                         {senderEmails.length > 0 ? (
                           <SenderEmailSelect
@@ -471,7 +509,7 @@ export function EmailDetailModal({
                     name="prospect_cc_email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">Prospect CC</FormLabel>
+                        <FormLabel className="text-xs text-muted-foreground">Prospect CC</FormLabel>
                         <FormControl>
                           <Input placeholder="cc@example.com" {...field} />
                         </FormControl>
@@ -486,8 +524,8 @@ export function EmailDetailModal({
                       name="cc_email_1"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            CC 1
+                          <FormLabel className="text-xs text-muted-foreground">
+                            CC Email 1
                           </FormLabel>
                           <FormControl>
                             <Input placeholder="cc1@example.com" {...field} />
@@ -501,8 +539,8 @@ export function EmailDetailModal({
                       name="cc_email_2"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            CC 2
+                          <FormLabel className="text-xs text-muted-foreground">
+                            CC Email 2
                           </FormLabel>
                           <FormControl>
                             <Input placeholder="cc2@example.com" {...field} />
@@ -519,8 +557,8 @@ export function EmailDetailModal({
                       name="cc_email_3"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            CC 3
+                          <FormLabel className="text-xs text-muted-foreground">
+                            CC Email 3
                           </FormLabel>
                           <FormControl>
                             <Input placeholder="cc3@example.com" {...field} />
@@ -534,7 +572,7 @@ export function EmailDetailModal({
                       name="bcc_email_1"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">BCC</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">BCC Email</FormLabel>
                           <FormControl>
                             <Input placeholder="bcc@example.com" {...field} />
                           </FormControl>
@@ -548,16 +586,16 @@ export function EmailDetailModal({
                 {/* Replies Tab */}
                 <TabsContent value="replies" className="mt-0 space-y-4">
                   {(email.time_we_got_reply || email.reply_time) && (
-                    <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted p-3.5 text-sm">
+                    <div className="grid grid-cols-2 gap-3 rounded-lg border p-3 text-sm bg-muted/30">
                       {email.time_we_got_reply && (
                         <div>
-                          <p className="text-[13px] text-muted-foreground">Replied on</p>
+                          <p className="text-xs text-muted-foreground">Time We Got Reply</p>
                           <p className="font-medium">{email.time_we_got_reply}</p>
                         </div>
                       )}
                       {email.reply_time && (
                         <div>
-                          <p className="text-[13px] text-muted-foreground">Time to reply</p>
+                          <p className="text-xs text-muted-foreground">Reply Time</p>
                           <p className="font-medium">{email.reply_time}</p>
                         </div>
                       )}
@@ -566,8 +604,8 @@ export function EmailDetailModal({
 
                   {email.reply_we_got && (
                     <div>
-                      <p className="text-[13px] text-muted-foreground mb-1">Their reply</p>
-                      <div className="rounded-xl bg-muted p-3.5 text-sm whitespace-pre-wrap">
+                      <p className="text-xs text-muted-foreground mb-1">Reply We Got</p>
+                      <div className="rounded-lg border p-3 text-sm bg-muted/30 whitespace-pre-wrap">
                         {email.reply_we_got}
                       </div>
                     </div>
@@ -575,8 +613,8 @@ export function EmailDetailModal({
 
                   {email.our_last_reply && (
                     <div>
-                      <p className="text-[13px] text-muted-foreground mb-1">Our last reply</p>
-                      <div className="rounded-xl bg-muted p-3.5 text-sm whitespace-pre-wrap">
+                      <p className="text-xs text-muted-foreground mb-1">Our Last Reply</p>
+                      <div className="rounded-lg border p-3 text-sm bg-muted/30 whitespace-pre-wrap">
                         {email.our_last_reply}
                       </div>
                     </div>
@@ -584,8 +622,8 @@ export function EmailDetailModal({
 
                   {email.response_content && (
                     <div>
-                      <p className="text-[13px] text-muted-foreground mb-1">Response</p>
-                      <div className="rounded-xl bg-muted p-3.5 text-sm whitespace-pre-wrap">
+                      <p className="text-xs text-muted-foreground mb-1">Response Content</p>
+                      <div className="rounded-lg border p-3 text-sm bg-muted/30 whitespace-pre-wrap">
                         {email.response_content}
                       </div>
                     </div>
@@ -595,7 +633,10 @@ export function EmailDetailModal({
                     !email.our_last_reply &&
                     !email.response_content &&
                     !email.time_we_got_reply && (
-                      <p className="py-10 text-center text-sm text-muted-foreground">No reply yet</p>
+                      <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
+                        <MessageSquare className="h-8 w-8 mb-2 opacity-40" />
+                        <p className="text-sm">No reply data yet</p>
+                      </div>
                     )}
                 </TabsContent>
 
@@ -607,7 +648,7 @@ export function EmailDetailModal({
                       name="deal_status"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
+                          <FormLabel className="text-xs text-muted-foreground">
                             Deal status
                           </FormLabel>
                           <Select onValueChange={field.onChange} value={field.value}>
@@ -632,7 +673,7 @@ export function EmailDetailModal({
                       name="deal_value"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
+                          <FormLabel className="text-xs text-muted-foreground">
                             Deal value (R$)
                           </FormLabel>
                           <FormControl>
@@ -657,7 +698,7 @@ export function EmailDetailModal({
                       name="deal_lost_reason"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
+                          <FormLabel className="text-xs text-muted-foreground">
                             Lost reason
                           </FormLabel>
                           <FormControl>
@@ -674,28 +715,30 @@ export function EmailDetailModal({
                   )}
 
                   {email.deal_closed_at && (
-                    <p className="text-[13px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Last closed: {formatDate(email.deal_closed_at)}
                     </p>
                   )}
                 </TabsContent>
               </div>
 
-              <div className="mt-4 flex shrink-0 gap-2">
-                {onDelete && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => onDelete(email)}
-                    disabled={form.formState.isSubmitting}
-                    className="text-danger"
-                  >
-                    Delete
-                  </Button>
-                )}
+              {/* Footer with Save/Cancel */}
+              <div className="flex justify-between gap-2 pt-4 border-t mt-4 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onOpenChange(false)}
+                  disabled={form.formState.isSubmitting}
+                  className="flex-1 hover:bg-destructive hover:text-destructive-foreground hover:border-destructive"
+                >
+                  Cancel
+                </Button>
                 <Button type="submit" disabled={form.formState.isSubmitting} className="flex-1">
-                  {form.formState.isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Save
+                  {form.formState.isSubmitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    "Save Changes"
+                  )}
                 </Button>
               </div>
             </Tabs>

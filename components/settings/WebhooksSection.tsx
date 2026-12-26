@@ -1,55 +1,77 @@
 import { Control } from "react-hook-form";
-import { Section } from "@/components/shared/Page";
 import { Input } from "@/components/ui/input";
-import {
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
+import { FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
+import { SectionHeader } from "@/components/settings/SectionHeader";
 import { SettingsFormValues } from "@/hooks/useSettings";
 
-const WEBHOOKS: { name: keyof SettingsFormValues; label: string; description: string }[] = [
-  {
-    name: "webhookUrl",
-    label: "Lead search",
-    description: "Called when you start a search in Find leads.",
-  },
-  {
-    name: "linkedinWebhookUrl",
-    label: "LinkedIn campaigns",
-    description: "Called when a LinkedIn campaign starts.",
-  },
-];
-
-export function WebhooksSection({ control }: { control: Control<SettingsFormValues> }) {
+function StatusDot({ active }: { active: boolean }) {
   return (
-    <Section title="Webhooks">
-      <div className="space-y-5 rounded-2xl bg-card p-5 lg:rounded-none lg:bg-transparent lg:p-0">
-        {WEBHOOKS.map(({ name, label, description }) => (
-          <FormField
-            key={name}
-            control={control}
-            name={name}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{label}</FormLabel>
-                <FormControl>
-                  <Input
-                    type="url"
-                    placeholder="https://n8n.example.com/webhook/leads"
-                    {...field}
-                  />
-                </FormControl>
-                <FormDescription className="text-[13px]">{description}</FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        ))}
+    <span
+      className={`inline-block h-1.5 w-1.5 rounded-full ${
+        active ? "bg-green-500 dark:bg-green-400" : "bg-gray-300 dark:bg-gray-600"
+      }`}
+    />
+  );
+}
+
+interface WebhookCardProps {
+  control: Control<SettingsFormValues>;
+  name: "webhookUrl" | "linkedinWebhookUrl";
+  label: string;
+  description: string;
+  active: boolean;
+}
+
+function WebhookCard({ control, name, label, description, active }: WebhookCardProps) {
+  return (
+    <div className="rounded-lg border bg-card p-5 transition-colors">
+      <div className="flex items-center gap-2">
+        <StatusDot active={active} />
+        <p className="text-sm font-medium">{label}</p>
       </div>
-    </Section>
+      <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+      <FormField
+        control={control}
+        name={name}
+        render={({ field }) => (
+          <FormItem className="mt-3">
+            <FormControl>
+              <Input type="url" placeholder="https://n8n.example.com/webhook/..." {...field} />
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+    </div>
+  );
+}
+
+interface WebhooksSectionProps {
+  control: Control<SettingsFormValues>;
+  webhookUrl: string;
+  linkedinWebhookUrl: string;
+}
+
+export function WebhooksSection({ control, webhookUrl, linkedinWebhookUrl }: WebhooksSectionProps) {
+  return (
+    <section>
+      <SectionHeader title="Webhooks" />
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <WebhookCard
+          control={control}
+          name="webhookUrl"
+          label="Lead Search"
+          description="n8n · Search & Trigger"
+          active={!!webhookUrl}
+        />
+        <WebhookCard
+          control={control}
+          name="linkedinWebhookUrl"
+          label="LinkedIn Campaigns"
+          description="n8n · Campaign Automation"
+          active={!!linkedinWebhookUrl}
+        />
+      </div>
+    </section>
   );
 }

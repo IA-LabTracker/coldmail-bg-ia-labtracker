@@ -202,6 +202,12 @@ export interface ImportValidation {
   severity: "error" | "warning";
 }
 
+export interface CompanyGroup {
+  companyKey: string;
+  company: string;
+  emails: Email[];
+}
+
 export type ImportStatus = "idle" | "parsing" | "preview" | "importing" | "success" | "error";
 
 export type LinkedInMessageStatus =
@@ -249,6 +255,12 @@ export interface LinkedInMessage {
   replied_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface LinkedInCompanyGroup {
+  companyKey: string;
+  company: string;
+  messages: LinkedInMessage[];
 }
 
 export type ScheduleStatus = "active" | "paused" | "completed" | "draft";

@@ -123,7 +123,7 @@ export function setTourOpen(tourOpen: boolean) {
   update({ tourOpen });
 }
 
-/** The sidebar and the phone layout share some `data-tour` names. Only one is on screen. */
+/** While a screen loads, both versions of it are in the page. Only one is visible. */
 export function findTourTarget(name: string): HTMLElement | undefined {
   const targets = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`));
   return targets.find((target) => target.getClientRects().length > 0);

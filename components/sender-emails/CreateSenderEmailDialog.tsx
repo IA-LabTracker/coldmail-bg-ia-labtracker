@@ -85,8 +85,7 @@ export function CreateSenderEmailDialog({
     }
   }, [open, editingEmail]);
 
-  const isValid =
-    emailAddress.trim().length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim());
+  const isValid = emailAddress.trim().length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim());
 
   const handleSubmit = async () => {
     if (!isValid) return;
@@ -125,20 +124,24 @@ export function CreateSenderEmailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl gap-6">
+      <DialogContent className="sm:max-w-[640px]">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit sender email" : "Add sender email"}</DialogTitle>
+          <DialogTitle className="text-base">
+            {isEditing ? "Edit sender email" : "Add sender email"}
+          </DialogTitle>
           <DialogDescription>
             {isEditing
-              ? "Changes apply to the next emails it sends."
-              : "You can pick it as the sender when you send to leads."}
+              ? "Update the email address or provider configuration."
+              : "This address will be available as a sender when dispatching campaigns."}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="sender-email-address">Email address</Label>
+        <div className="space-y-3 py-1">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="sender-email-address" className="text-xs text-muted-foreground">
+                Email address
+              </Label>
               <Input
                 id="sender-email-address"
                 type="email"
@@ -154,11 +157,13 @@ export function CreateSenderEmailDialog({
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="sender-display-name">Display name</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="sender-display-name" className="text-xs text-muted-foreground">
+                Display name
+              </Label>
               <Input
                 id="sender-display-name"
-                placeholder="Alex Morgan"
+                placeholder="John Doe"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 onKeyDown={(e) => {
@@ -171,11 +176,11 @@ export function CreateSenderEmailDialog({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="sender-provider">Provider</Label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Provider</Label>
               <Select value={provider} onValueChange={(v) => setProvider(v as SenderEmailProvider)}>
-                <SelectTrigger id="sender-provider">
+                <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -191,17 +196,21 @@ export function CreateSenderEmailDialog({
               </Select>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="sender-platform">Sends with</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Dispatch Platform</Label>
               <Select value={platform} onValueChange={(v) => setPlatform(v as SenderEmailPlatform)}>
-                <SelectTrigger id="sender-platform">
+                <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {PLATFORM_OPTIONS.map((opt) => (
                     <SelectItem key={opt.value} value={opt.value}>
                       <span className="flex items-center gap-2">
-                        <PlatformIndicator platform={opt.value} size="md" iconOnly />
+                        {opt.value !== "none" ? (
+                          <PlatformIndicator platform={opt.value} size="md" iconOnly />
+                        ) : (
+                          <span className="inline-block h-4 w-4 shrink-0" />
+                        )}
                         <span>{opt.label}</span>
                       </span>
                     </SelectItem>
@@ -211,9 +220,11 @@ export function CreateSenderEmailDialog({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="sender-daily-limit">Daily send limit</Label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="sender-daily-limit" className="text-xs text-muted-foreground">
+                Daily send limit
+              </Label>
               <Input
                 id="sender-daily-limit"
                 type="number"
@@ -225,8 +236,13 @@ export function CreateSenderEmailDialog({
             </div>
 
             {showProviderId && (
-              <div className="space-y-2">
-                <Label htmlFor="sender-provider-id">Provider ID</Label>
+              <div className="space-y-1.5">
+                <Label htmlFor="sender-provider-id" className="text-xs text-muted-foreground">
+                  Provider ID
+                  <span className="ml-1 font-normal text-muted-foreground/50">
+                    ({PROVIDER_OPTIONS.find((o) => o.value === provider)?.label ?? provider})
+                  </span>
+                </Label>
                 <Input
                   id="sender-provider-id"
                   placeholder="Domain ID or API identifier"
@@ -239,12 +255,17 @@ export function CreateSenderEmailDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={!isValid || saving}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {isEditing ? "Save" : "Add email"}
+          <Button size="sm" onClick={handleSubmit} disabled={!isValid || saving}>
+            {saving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : isEditing ? (
+              "Save"
+            ) : (
+              "Add"
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

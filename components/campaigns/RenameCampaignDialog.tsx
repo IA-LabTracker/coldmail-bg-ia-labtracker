@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
-import { NO_CAMPAIGN, inCampaign } from "@/lib/leadStats";
+import { inCampaign } from "@/lib/leadStats";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   Dialog,
@@ -33,13 +33,12 @@ export function RenameCampaignDialog({
   onRenamed,
 }: RenameCampaignDialogProps) {
   const { user } = useAuth();
-  const isUnnamed = currentName === NO_CAMPAIGN;
-  const [name, setName] = useState("");
+  const [name, setName] = useState(currentName);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (open) setName(isUnnamed ? "" : currentName);
-  }, [open, currentName, isUnnamed]);
+    if (open) setName(currentName);
+  }, [open, currentName]);
 
   const trimmed = name.trim();
   const canSave = !!trimmed && trimmed !== currentName && !saving;
@@ -76,7 +75,7 @@ export function RenameCampaignDialog({
       return;
     }
 
-    toast.success(isUnnamed ? "Campaign named" : "Campaign renamed");
+    toast.success("Campaign renamed");
     onRenamed(trimmed);
     onOpenChange(false);
     setSaving(false);
@@ -84,17 +83,15 @@ export function RenameCampaignDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{isUnnamed ? "Name this campaign" : "Rename campaign"}</DialogTitle>
+          <DialogTitle>Rename campaign</DialogTitle>
           <DialogDescription>
-            {isUnnamed
-              ? "These leads have no campaign yet. They all go into this one."
-              : "Every lead in it moves to the new name."}
+            All leads in this campaign will be updated to the new name.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2">
+        <div className="space-y-2 py-2">
           <Label htmlFor="campaign-name">Name</Label>
           <Input
             id="campaign-name"
@@ -115,8 +112,7 @@ export function RenameCampaignDialog({
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={!canSave}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {isUnnamed ? "Save" : "Rename"}
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>

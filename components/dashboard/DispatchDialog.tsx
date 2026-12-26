@@ -1,42 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useState, useMemo, useCallback, useRef } from "react";
 import axios from "axios";
-import { ChevronDown, Loader2 } from "lucide-react";
-import { toast } from "sonner";
-import { PlatformIndicator } from "@/components/sender-emails/PlatformIndicator";
-import { Button } from "@/components/ui/button";
+import { Email, SenderEmail } from "@/types";
+import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PlatformIndicator } from "@/components/sender-emails/PlatformIndicator";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import {
-  PlatformSenders,
-  assignPlatforms,
-  buildDispatches,
-  groupSendersByPlatform,
-  uniqueByAddress,
-} from "@/lib/dispatch";
-import { requireAccount } from "@/lib/guest/store";
-import { supabase } from "@/lib/supabase";
-import { Email, SenderEmail } from "@/types";
-
-/** Radix doesn't accept an empty value. */
-const AUTOMATIC = "automatic";
+import { Send, Loader2, Shuffle, ChevronDown } from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 interface DispatchDialogProps {
   open: boolean;
@@ -46,12 +30,17 @@ interface DispatchDialogProps {
   onDispatchComplete: () => void;
 }
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+type PlatformAssignment = Record<string, string>;
 
-/** In the format `datetime-local` fields use, which has no time zone. */
-function tenMinutesFromNow(): string {
-  const date = new Date(Date.now() + 10 * 60_000);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+interface DomainGroup {
+  domain: string;
+  senders: SenderEmail[];
+}
+
+interface PlatformData {
+  platform: string;
+  senders: SenderEmail[];
+  domains: DomainGroup[];
 }
 
 export function DispatchDialog({
@@ -61,61 +50,197 @@ export function DispatchDialog({
   senderEmails,
   onDispatchComplete,
 }: DispatchDialogProps) {
-  /** Mailboxes are in use until turned off. */
-  const [disabledIds, setDisabledIds] = useState<Set<string>>(new Set());
-  /** Platform by lead id. A lead that isn't here gets one automatically. */
-  const [choices, setChoices] = useState<Record<string, string>>({});
-  const [isScheduled, setIsScheduled] = useState(false);
-  const [scheduleAt, setScheduleAt] = useState("");
+  const [assignments, setAssignments] = useState<PlatformAssignment>({});
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  // Set of sender IDs that are enabled for dispatch
+  const [enabledSenders, setEnabledSenders] = useState<Set<string>>(new Set());
+  // Which platform cards are expanded
+  const [expandedPlatforms, setExpandedPlatforms] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
-    setDisabledIds(new Set());
-    setChoices({});
-    setIsScheduled(false);
-    setScheduleAt("");
-  }, [open]);
+  // Build platform groups with domain sub-groups
+  const platforms = useMemo<PlatformData[]>(() => {
+    const map = new Map<string, SenderEmail[]>();
+    for (const se of senderEmails) {
+      if (se.status !== "active" || !se.platform || se.platform === "none") continue;
+      const list = map.get(se.platform) ?? [];
+      list.push(se);
+      map.set(se.platform, list);
+    }
+    return Array.from(map.entries())
+      .map(([platform, senders]) => {
+        // Group senders by domain
+        const domainMap = new Map<string, SenderEmail[]>();
+        for (const s of senders) {
+          const d = s.domain || s.email_address.split("@")[1] || "other";
+          const list = domainMap.get(d) ?? [];
+          list.push(s);
+          domainMap.set(d, list);
+        }
+        const domains = Array.from(domainMap.entries())
+          .map(([domain, ds]) => ({ domain, senders: ds }))
+          .sort((a, b) => b.senders.length - a.senders.length);
 
-  const groups = useMemo(() => groupSendersByPlatform(senderEmails), [senderEmails]);
-  const groupsInUse = useMemo(
-    () =>
-      groups
-        .map((group) => ({
-          ...group,
-          senders: group.senders.filter((sender) => !disabledIds.has(sender.id)),
-        }))
-        .filter((group) => group.senders.length > 0),
-    [groups, disabledIds],
+        return { platform, senders, domains };
+      })
+      .sort((a, b) => b.senders.length - a.senders.length);
+  }, [senderEmails]);
+
+  // Enabled senders per platform (for summary & dispatch)
+  const enabledByPlatform = useMemo(() => {
+    const map = new Map<string, SenderEmail[]>();
+    for (const pg of platforms) {
+      const enabled = pg.senders.filter((s) => enabledSenders.has(s.id));
+      if (enabled.length > 0) map.set(pg.platform, enabled);
+    }
+    return map;
+  }, [platforms, enabledSenders]);
+
+  // Deduplicated leads
+  const leads = useMemo(() => {
+    const seen = new Set<string>();
+    return selectedEmails.filter((e) => {
+      const key = e.email.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [selectedEmails]);
+
+  // --- Lead selection (shift-click) ---
+  const lastClickedRef = useRef<number | null>(null);
+  const allChecked = checked.size === leads.length && leads.length > 0;
+  const someChecked = checked.size > 0 && !allChecked;
+
+  const handleToggle = useCallback(
+    (id: string, shiftKey: boolean) => {
+      const idx = leads.findIndex((l) => l.id === id);
+      if (shiftKey && lastClickedRef.current !== null) {
+        const start = Math.min(lastClickedRef.current, idx);
+        const end = Math.max(lastClickedRef.current, idx);
+        setChecked((prev) => {
+          const next = new Set(prev);
+          for (let i = start; i <= end; i++) next.add(leads[i].id);
+          return next;
+        });
+      } else {
+        setChecked((prev) => {
+          const next = new Set(prev);
+          if (next.has(id)) next.delete(id); else next.add(id);
+          return next;
+        });
+      }
+      lastClickedRef.current = idx;
+    },
+    [leads],
   );
 
-  const leads = useMemo(() => uniqueByAddress(selectedEmails), [selectedEmails]);
-  const repeatedCount = selectedEmails.length - leads.length;
-  const platformsInUse = groupsInUse.map((group) => group.platform);
-  const assigned = assignPlatforms(leads, platformsInUse, choices);
+  const toggleAll = useCallback(() => {
+    if (allChecked) setChecked(new Set());
+    else setChecked(new Set(leads.map((l) => l.id)));
+    lastClickedRef.current = null;
+  }, [allChecked, leads]);
 
-  const setSendersInUse = (senders: SenderEmail[], inUse: boolean) => {
-    setDisabledIds((current) => {
-      const next = new Set(current);
-      for (const { id } of senders) {
-        if (inUse) next.delete(id);
-        else next.add(id);
+  // --- Sender enable/disable helpers ---
+  const toggleSender = useCallback((id: string) => {
+    setEnabledSenders((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleDomain = useCallback((senders: SenderEmail[]) => {
+    const ids = senders.map((s) => s.id);
+    const allEnabled = ids.every((id) => enabledSenders.has(id));
+    setEnabledSenders((prev) => {
+      const next = new Set(prev);
+      if (allEnabled) {
+        ids.forEach((id) => next.delete(id));
+      } else {
+        ids.forEach((id) => next.add(id));
       }
       return next;
     });
-  };
+  }, [enabledSenders]);
 
-  const chooseForAll = (platform: string) => {
-    setChoices(
-      platform === AUTOMATIC ? {} : Object.fromEntries(leads.map((lead) => [lead.id, platform])),
+  const togglePlatformSenders = useCallback((pg: PlatformData) => {
+    const ids = pg.senders.map((s) => s.id);
+    const allEnabled = ids.every((id) => enabledSenders.has(id));
+    setEnabledSenders((prev) => {
+      const next = new Set(prev);
+      if (allEnabled) {
+        ids.forEach((id) => next.delete(id));
+      } else {
+        ids.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  }, [enabledSenders]);
+
+  // --- Platform assignment helpers ---
+  const assignPlatformToChecked = useCallback(
+    (platform: string) => {
+      setAssignments((prev) => {
+        const next = { ...prev };
+        Array.from(checked).forEach((id) => { next[id] = platform; });
+        return next;
+      });
+      setChecked(new Set());
+    },
+    [checked],
+  );
+
+  const assignAllToPlatform = useCallback(
+    (platform: string) => {
+      const map: PlatformAssignment = {};
+      for (const l of leads) map[l.id] = platform;
+      setAssignments(map);
+      setChecked(new Set());
+    },
+    [leads],
+  );
+
+  const distributeAcrossPlatforms = useCallback(() => {
+    const availablePlatforms = platforms.filter((pg) =>
+      pg.senders.some((s) => enabledSenders.has(s.id)),
     );
-  };
+    if (availablePlatforms.length === 0) return;
+    const target = checked.size > 0 ? leads.filter((l) => checked.has(l.id)) : leads;
+    setAssignments((prev) => {
+      const next = { ...prev };
+      target.forEach((lead, i) => {
+        next[lead.id] = availablePlatforms[i % availablePlatforms.length].platform;
+      });
+      return next;
+    });
+    setChecked(new Set());
+  }, [platforms, leads, checked, enabledSenders]);
 
+  // --- Summary ---
+  const summary = useMemo(() => {
+    const groups = new Map<string, number>();
+    let unassigned = 0;
+    for (const lead of leads) {
+      const p = assignments[lead.id];
+      if (!p) { unassigned++; continue; }
+      groups.set(p, (groups.get(p) ?? 0) + 1);
+    }
+    return { groups, unassigned };
+  }, [leads, assignments]);
+
+  // --- Dispatch ---
   const handleDispatch = async () => {
     if (!requireAccount()) return;
-    const withoutCampaign = leads.filter((lead) => !lead.campaign_name?.trim()).length;
-    if (withoutCampaign > 0) {
-      toast.error(`${plural(withoutCampaign, "lead has", "leads have")} no campaign yet.`);
+    if (summary.unassigned > 0) {
+      toast.error(`${summary.unassigned} lead(s) without an assigned platform.`);
+      return;
+    }
+    const missingCampaign = leads.filter((e) => !e.campaign_name?.trim());
+    if (missingCampaign.length > 0) {
+      toast.error(`${missingCampaign.length} lead(s) without a campaign.`);
       return;
     }
     if (!process.env.NEXT_PUBLIC_WEBHOOK_N8N) {
@@ -124,18 +249,70 @@ export function DispatchDialog({
     }
 
     let scheduledIso: string | null = null;
-    if (isScheduled) {
-      const date = new Date(scheduleAt);
-      if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) {
-        toast.error("Choose a date and time in the future.");
-        return;
+    if (scheduleEnabled) {
+      if (!scheduleAt) { toast.error("Select date and time."); return; }
+      const d = new Date(scheduleAt);
+      if (Number.isNaN(d.getTime()) || d.getTime() <= Date.now()) {
+        toast.error("Date/time must be in the future."); return;
       }
-      scheduledIso = date.toISOString();
+      scheduledIso = d.toISOString();
     }
 
     setLoading(true);
     try {
-      const dispatches = buildDispatches(leads, assigned, groupsInUse);
+      const platformLeads = new Map<string, Email[]>();
+      for (const lead of leads) {
+        const p = assignments[lead.id];
+        const list = platformLeads.get(p) ?? [];
+        list.push(lead);
+        platformLeads.set(p, list);
+      }
+
+      const dispatches: Array<{
+        sender_email: Record<string, unknown>;
+        platform: string;
+        emails: Email[];
+      }> = [];
+
+      for (const [platformKey, pLeads] of Array.from(platformLeads.entries())) {
+        // Only use ENABLED senders for this platform
+        const activeSenders = enabledByPlatform.get(platformKey) ?? [];
+        if (activeSenders.length === 0) continue;
+
+        const senderBuckets = new Map<string, { sender: SenderEmail; emails: Email[] }>();
+        for (const s of activeSenders) {
+          senderBuckets.set(s.id, { sender: s, emails: [] });
+        }
+
+        pLeads.forEach((lead, i) => {
+          const sender = activeSenders[i % activeSenders.length];
+          senderBuckets.get(sender.id)!.emails.push(lead);
+        });
+
+        for (const bucket of Array.from(senderBuckets.values())) {
+          if (bucket.emails.length === 0) continue;
+          dispatches.push({
+            sender_email: {
+              id: bucket.sender.id,
+              email_address: bucket.sender.email_address,
+              display_name: bucket.sender.display_name,
+              domain: bucket.sender.domain,
+              provider: bucket.sender.provider,
+              provider_id: bucket.sender.provider_id,
+              platform: bucket.sender.platform,
+            },
+            platform: platformKey,
+            emails: bucket.emails,
+          });
+        }
+      }
+
+      if (dispatches.length === 0) {
+        toast.error("Nenhum remetente habilitado para as plataformas selecionadas.");
+        setLoading(false);
+        return;
+      }
+
       const first = dispatches[0];
       await axios.post(process.env.NEXT_PUBLIC_WEBHOOK_N8N, {
         dispatches,
@@ -143,28 +320,26 @@ export function DispatchDialog({
         emails: first.emails,
         sender_email: first.sender_email,
         platform: first.platform,
-        schedule: isScheduled,
+        schedule: scheduleEnabled,
         date: scheduledIso,
       });
 
       for (const group of dispatches) {
+        const ids = group.emails.map((e) => e.id);
         await supabase
           .from("emails")
           .update({
             sender_email_id: group.sender_email.id as string,
             sender_email: group.sender_email.email_address as string,
-            dispatch_platform: group.platform,
+            dispatch_platform: group.platform !== "none" ? group.platform : null,
           })
-          .in(
-            "id",
-            group.emails.map((lead) => lead.id),
-          );
+          .in("id", ids);
       }
 
       toast.success(
         dispatches.length > 1
-          ? `${plural(leads.length, "lead", "leads")} split between ${dispatches.length} mailboxes`
-          : `${plural(leads.length, "lead", "leads")} sent from ${first.sender_email.email_address}`,
+          ? `${leads.length} leads distributed across ${dispatches.length} senders`
+          : `${leads.length} leads sent via ${first.sender_email.email_address}`,
       );
       onOpenChange(false);
       onDispatchComplete();
@@ -175,181 +350,365 @@ export function DispatchDialog({
     }
   };
 
+  // --- Reset on open ---
+  const handleOpenChange = (v: boolean) => {
+    if (v) {
+      setChecked(new Set());
+      // Enable all senders by default
+      const allIds = new Set(platforms.flatMap((pg) => pg.senders.map((s) => s.id)));
+      setEnabledSenders(allIds);
+      // Expand all platforms so senders are visible immediately
+      setExpandedPlatforms(new Set(platforms.map((pg) => pg.platform)));
+      // Auto-assign
+      if (platforms.length === 1) {
+        assignAllToPlatform(platforms[0].platform);
+      } else if (platforms.length > 1) {
+        // Distribute round-robin
+        const map: PlatformAssignment = {};
+        leads.forEach((lead, i) => {
+          map[lead.id] = platforms[i % platforms.length].platform;
+        });
+        setAssignments(map);
+      } else {
+        setAssignments({});
+      }
+      setScheduleEnabled(false);
+      setScheduleAt("");
+    }
+    onOpenChange(v);
+  };
+
+  const toggleExpanded = useCallback((platform: string) => {
+    setExpandedPlatforms((prev) => {
+      const next = new Set(prev);
+      if (next.has(platform)) next.delete(platform); else next.add(platform);
+      return next;
+    });
+  }, []);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-w-lg flex-col gap-0 overflow-hidden sm:max-h-[90vh]">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-w-3xl h-[90vh] flex flex-col gap-3">
         <DialogHeader>
-          <DialogTitle>Send to {plural(leads.length, "lead", "leads")}</DialogTitle>
+          <DialogTitle>Configurar disparo</DialogTitle>
           <DialogDescription>
-            Leads are split evenly between the mailboxes you leave on.
-            {repeatedCount > 0 &&
-              ` ${plural(repeatedCount, "repeated address", "repeated addresses")} left out.`}
+            Escolha quais remetentes usar em cada plataforma, depois atribua os leads.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="-mx-1 mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto px-1 pb-1">
-          {groups.length === 0 && (
-            <p className="rounded-xl bg-muted p-4 text-sm">
-              No mailbox can send yet.{" "}
-              <Link href="/sender-emails" className="font-semibold text-link hover:underline">
-                Add one in Sender emails
-              </Link>
-            </p>
-          )}
+        {/* Platform cards with sender selection */}
+        <div className="shrink-0 space-y-2 max-h-[40vh] overflow-y-auto pr-1.5 -mr-1.5">
+          {platforms.map((pg) => {
+            const enabledCount = pg.senders.filter((s) => enabledSenders.has(s.id)).length;
+            const allEnabled = enabledCount === pg.senders.length;
+            const someEnabled = enabledCount > 0 && !allEnabled;
+            const isExpanded = expandedPlatforms.has(pg.platform);
+            const assignedCount = summary.groups.get(pg.platform) ?? 0;
+            const enabledLimit = pg.senders
+              .filter((s) => enabledSenders.has(s.id))
+              .reduce((sum, s) => sum + (s.daily_limit > 0 ? s.daily_limit : 0), 0);
 
-          {groups.map((group) => (
-            <PlatformGroup
-              key={group.platform}
-              group={group}
-              disabledIds={disabledIds}
-              leadCount={leads.filter((lead) => assigned.get(lead.id) === group.platform).length}
-              onChange={setSendersInUse}
-            />
-          ))}
-
-          {platformsInUse.length > 1 && (
-            <details className="group">
-              <summary className="flex h-11 cursor-pointer list-none items-center justify-between text-sm font-semibold [&::-webkit-details-marker]:hidden">
-                Choose the platform of each lead
-                <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
-              </summary>
-              <div className="divide-y divide-border">
-                <div className="flex items-center justify-between gap-3 py-2 text-sm">
-                  <span className="text-muted-foreground">Set all to</span>
-                  <PlatformSelect
-                    label="Platform of every lead"
-                    value=""
-                    platforms={platformsInUse}
-                    onChange={chooseForAll}
+            return (
+              <div key={pg.platform} className="rounded-lg border border-border overflow-hidden">
+                {/* Platform header */}
+                <div
+                  className={cn(
+                    "flex items-center gap-2.5 px-3 py-2.5 cursor-pointer transition-colors",
+                    assignedCount > 0 ? "bg-primary/5" : "bg-card hover:bg-muted/30",
+                  )}
+                  onClick={() => toggleExpanded(pg.platform)}
+                >
+                  <Checkbox
+                    checked={allEnabled ? true : someEnabled ? "indeterminate" : false}
+                    onCheckedChange={() => togglePlatformSenders(pg)}
+                    className="h-3.5 w-3.5"
+                    onClick={(e) => e.stopPropagation()}
                   />
-                </div>
-                {leads.map((lead) => (
-                  <div key={lead.id} className="flex items-center justify-between gap-3 py-2">
-                    <span className="min-w-0 text-sm">
-                      <span className="block truncate font-medium">
-                        {lead.lead_name || lead.company}
-                      </span>
-                      <span className="block truncate text-[13px] text-muted-foreground">
-                        {lead.email}
-                      </span>
+                  <PlatformIndicator platform={pg.platform} size="md" />
+                  <span className="text-[11px] text-muted-foreground">
+                    {enabledCount}/{pg.senders.length} emails
+                  </span>
+                  {enabledLimit > 0 && (
+                    <span className="text-[11px] text-muted-foreground">
+                      · {enabledLimit}/dia
                     </span>
-                    <PlatformSelect
-                      label={`Platform of ${lead.lead_name || lead.email}`}
-                      value={choices[lead.id] ?? AUTOMATIC}
-                      platforms={platformsInUse}
-                      onChange={(platform) =>
-                        setChoices((current) => ({ ...current, [lead.id]: platform }))
-                      }
+                  )}
+                  <div className="ml-auto flex items-center gap-2">
+                    {assignedCount > 0 && (
+                      <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
+                        {assignedCount} leads
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={cn(
+                        "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform",
+                        isExpanded && "rotate-180",
+                      )}
                     />
                   </div>
-                ))}
-              </div>
-            </details>
-          )}
+                </div>
 
-          <div className="space-y-3">
-            <label className="flex h-11 items-center justify-between text-sm font-semibold">
-              Send later
-              <Switch
-                checked={isScheduled}
-                disabled={loading}
-                onCheckedChange={(checked) => {
-                  setIsScheduled(checked);
-                  if (checked && !scheduleAt) setScheduleAt(tenMinutesFromNow());
-                }}
-              />
-            </label>
-            {isScheduled && (
-              <Input
-                type="datetime-local"
-                aria-label="Date and time to send"
-                value={scheduleAt}
-                disabled={loading}
-                onChange={(event) => setScheduleAt(event.target.value)}
-              />
-            )}
+                {/* Expanded: senders grouped by domain */}
+                {isExpanded && (
+                  <div className="border-t border-border bg-muted/10 px-3 py-2 space-y-2">
+                    {pg.domains.map((dg) => {
+                      const domainAllEnabled = dg.senders.every((s) => enabledSenders.has(s.id));
+                      const domainSomeEnabled = !domainAllEnabled && dg.senders.some((s) => enabledSenders.has(s.id));
+
+                      return (
+                        <div key={dg.domain}>
+                          {/* Domain header */}
+                          <div
+                            className="flex items-center gap-2 cursor-pointer mb-1"
+                            onClick={() => toggleDomain(dg.senders)}
+                          >
+                            <Checkbox
+                              checked={domainAllEnabled ? true : domainSomeEnabled ? "indeterminate" : false}
+                              onCheckedChange={() => toggleDomain(dg.senders)}
+                              className="h-3 w-3"
+                            />
+                            <span className="text-[11px] font-semibold text-muted-foreground">
+                              @{dg.domain}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground/60">
+                              {dg.senders.filter((s) => enabledSenders.has(s.id)).length}/{dg.senders.length}
+                            </span>
+                          </div>
+
+                          {/* Sender emails */}
+                          <div className="flex flex-wrap gap-1 pl-5">
+                            {dg.senders.map((se) => {
+                              const isOn = enabledSenders.has(se.id);
+                              return (
+                                <button
+                                  key={se.id}
+                                  type="button"
+                                  className={cn(
+                                    "rounded px-2 py-1 text-[11px] transition-colors border",
+                                    isOn
+                                      ? "border-primary/30 bg-primary/10 text-foreground"
+                                      : "border-transparent bg-muted/50 text-muted-foreground/50 line-through",
+                                  )}
+                                  onClick={() => toggleSender(se.id)}
+                                  title={`${se.email_address}${se.daily_limit > 0 ? ` · ${se.daily_limit}/dia` : ""}`}
+                                >
+                                  {se.email_address.split("@")[0]}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Action bar */}
+        <div className="shrink-0 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
+          {checked.size > 0 ? (
+            <>
+              <span className="text-xs font-semibold text-foreground">
+                {checked.size} selected
+              </span>
+              <span className="text-xs text-muted-foreground">→</span>
+              {platforms.map((pg) => (
+                <Button
+                  key={pg.platform}
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs"
+                  onClick={() => assignPlatformToChecked(pg.platform)}
+                  disabled={!enabledByPlatform.has(pg.platform)}
+                >
+                  <PlatformIndicator platform={pg.platform} />
+                </Button>
+              ))}
+            </>
+          ) : (
+            <>
+              <span className="text-xs text-muted-foreground">Actions:</span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                onClick={distributeAcrossPlatforms}
+                disabled={enabledByPlatform.size === 0}
+              >
+                <Shuffle className="h-3 w-3" />
+                Distribuir
+              </Button>
+              {platforms.map((pg) => (
+                <Button
+                  key={pg.platform}
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs"
+                  onClick={() => assignAllToPlatform(pg.platform)}
+                  disabled={!enabledByPlatform.has(pg.platform)}
+                >
+                  Todos →
+                  <PlatformIndicator platform={pg.platform} />
+                </Button>
+              ))}
+            </>
+          )}
+        </div>
+
+        {/* Lead list */}
+        <div className="flex-1 overflow-y-auto min-h-0 -mx-6 px-6">
+          <div className="flex items-center gap-3 border-b border-border px-3 pb-2 mb-1 sticky top-0 bg-dialog z-10">
+            <Checkbox
+              checked={allChecked ? true : someChecked ? "indeterminate" : false}
+              onCheckedChange={toggleAll}
+              className="h-3.5 w-3.5"
+            />
+            <span className="flex-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Lead
+            </span>
+            <span className="w-[140px] shrink-0 text-[11px] font-medium uppercase tracking-wide text-muted-foreground text-right">
+              Plataforma
+            </span>
+          </div>
+
+          <div className="space-y-0.5">
+            {leads.map((lead) => {
+              const assignedPlatform = assignments[lead.id] || "";
+              const isChecked = checked.has(lead.id);
+
+              return (
+                <div
+                  key={lead.id}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg border px-3 py-2 transition-colors",
+                    isChecked
+                      ? "border-primary/30 bg-primary/5"
+                      : assignedPlatform
+                        ? "border-transparent hover:border-border"
+                        : "border-red-200 bg-red-50/50 dark:border-red-900/40 dark:bg-red-950/20",
+                  )}
+                >
+                  <Checkbox
+                    checked={isChecked}
+                    onCheckedChange={() => handleToggle(lead.id, false)}
+                    className="h-3.5 w-3.5"
+                  />
+                  <div
+                    className="min-w-0 flex-1 cursor-pointer select-none"
+                    onClick={(e) => handleToggle(lead.id, e.shiftKey)}
+                  >
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {lead.lead_name || lead.email}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {lead.email}
+                      {lead.company && <span className="text-border"> · </span>}
+                      {lead.company}
+                      {lead.campaign_name && <span className="text-border"> · </span>}
+                      {lead.campaign_name && (
+                        <span className="text-muted-foreground/60">{lead.campaign_name}</span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="w-[140px] shrink-0 flex justify-end">
+                    {assignedPlatform ? (
+                      <button
+                        type="button"
+                        className="flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-xs transition-colors hover:bg-muted"
+                        onClick={() => {
+                          const available = platforms.filter((p) => enabledByPlatform.has(p.platform));
+                          if (available.length === 0) return;
+                          const idx = available.findIndex((p) => p.platform === assignedPlatform);
+                          const next = available[(idx + 1) % available.length].platform;
+                          setAssignments((prev) => ({ ...prev, [lead.id]: next }));
+                        }}
+                      >
+                        <PlatformIndicator platform={assignedPlatform} />
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-red-400">Sem plataforma</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        <Button
-          className="mt-4 shrink-0"
-          onClick={handleDispatch}
-          disabled={loading || leads.length === 0 || groupsInUse.length === 0}
-        >
-          {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {isScheduled ? "Schedule" : "Send now"}
-        </Button>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-interface PlatformGroupProps {
-  group: PlatformSenders;
-  disabledIds: Set<string>;
-  leadCount: number;
-  onChange: (senders: SenderEmail[], inUse: boolean) => void;
-}
-
-function PlatformGroup({ group, disabledIds, leadCount, onChange }: PlatformGroupProps) {
-  const { platform, senders } = group;
-  const inUseCount = senders.filter((sender) => !disabledIds.has(sender.id)).length;
-  const isAllInUse = inUseCount === senders.length;
-
-  return (
-    <div>
-      <label className="flex h-11 items-center gap-3">
-        <Checkbox
-          checked={isAllInUse || (inUseCount > 0 && "indeterminate")}
-          onCheckedChange={() => onChange(senders, !isAllInUse)}
-          aria-label={`All ${platform} mailboxes`}
-        />
-        <PlatformIndicator platform={platform} size="md" />
-        <span className="ml-auto text-[13px] text-muted-foreground">
-          {plural(leadCount, "lead", "leads")}
-        </span>
-      </label>
-      <div className="ml-8 divide-y divide-border border-t border-border">
-        {senders.map((sender) => (
-          <label key={sender.id} className="flex min-h-11 items-center gap-3 py-2">
-            <Checkbox
-              checked={!disabledIds.has(sender.id)}
-              onCheckedChange={(checked) => onChange([sender], checked === true)}
-            />
-            <span className="min-w-0 flex-1 truncate text-sm">{sender.email_address}</span>
-            {sender.daily_limit > 0 && (
-              <span className="shrink-0 text-[13px] text-muted-foreground">
-                {sender.daily_limit} a day
+        {/* Summary */}
+        <div className="shrink-0 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <span className="font-medium text-foreground">
+              {leads.length} lead{leads.length > 1 ? "s" : ""}
+            </span>
+            {summary.unassigned > 0 && (
+              <span className="text-red-500 font-medium">
+                {summary.unassigned} sem plataforma
               </span>
             )}
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
+            {Array.from(summary.groups.entries()).map(([platformKey, count]) => {
+              const enabled = enabledByPlatform.get(platformKey) ?? [];
+              return (
+                <span key={platformKey} className="flex items-center gap-1.5 text-muted-foreground">
+                  <span className="font-medium text-foreground">{count}</span>
+                  →
+                  <PlatformIndicator platform={platformKey} />
+                  <span className="text-muted-foreground/60">
+                    ({enabled.length} email{enabled.length > 1 ? "s" : ""})
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+        </div>
 
-interface PlatformSelectProps {
-  label: string;
-  value: string;
-  platforms: string[];
-  onChange: (platform: string) => void;
-}
-
-function PlatformSelect({ label, value, platforms, onChange }: PlatformSelectProps) {
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={label} className="w-36 shrink-0">
-        <SelectValue placeholder="Choose" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={AUTOMATIC}>Automatic</SelectItem>
-        {platforms.map((platform) => (
-          <SelectItem key={platform} value={platform}>
-            <PlatformIndicator platform={platform} />
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        {/* Footer */}
+        <DialogFooter>
+          <div className="flex items-center gap-3">
+            <Switch
+              checked={scheduleEnabled}
+              onCheckedChange={(v) => {
+                setScheduleEnabled(v);
+                if (v && !scheduleAt) {
+                  const later = new Date(Date.now() + 10 * 60 * 1000);
+                  const local = new Date(later.getTime() - later.getTimezoneOffset() * 60000)
+                    .toISOString()
+                    .slice(0, 16);
+                  setScheduleAt(local);
+                }
+              }}
+              disabled={loading}
+            />
+            <span className="text-xs font-medium text-foreground">Agendar</span>
+            {scheduleEnabled && (
+              <Input
+                type="datetime-local"
+                value={scheduleAt}
+                onChange={(e) => setScheduleAt(e.target.value)}
+                disabled={loading}
+                className="h-8 w-[200px] text-xs"
+              />
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)} disabled={loading}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              className="gap-2"
+              onClick={handleDispatch}
+              disabled={loading || summary.unassigned > 0 || enabledByPlatform.size === 0}
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {loading ? "Sending..." : `Send ${leads.length} lead${leads.length > 1 ? "s" : ""}`}
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

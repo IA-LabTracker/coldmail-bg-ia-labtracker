@@ -86,7 +86,7 @@ function getOrAdd<T>(map: Map<string, T>, key: string, create: () => T): T {
   return value;
 }
 
-/** Everything Home shows about the leads, in one pass over them. */
+/** Everything the phone dashboard shows about the leads, in one pass over them. */
 export function computeOutreachStats(emails: Email[], now: Date): OutreachStats {
   const totals = noCounts();
   const temperatures = { hot: 0, warm: 0, cold: 0 };

@@ -38,7 +38,7 @@ export function SignInPrompt() {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-wrap items-center gap-2">
           <Button asChild>
             <Link href={signInHref(pathname)} onClick={close}>
               Sign in

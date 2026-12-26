@@ -2,87 +2,128 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AccountMenu } from "@/components/AccountMenu";
-import { Logo } from "@/components/Logo";
-import { DemoToggle } from "@/components/guest/DemoToggle";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import { LogIn, LogOut, SunMoon, CreditCard, UserCircle } from "lucide-react";
+import { Logo } from "@/components/Logo";
 import { signInHref } from "@/lib/guest/store";
-import { LAST_PAGE_KEY, MAIN_NAV, NAV_GROUPS, NavItem, isActivePath } from "@/lib/navigation";
-import { writeStorage } from "@/lib/storage";
-import { cn } from "@/lib/utils";
+import { NAV_ITEMS } from "@/lib/navigation";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
-/** On screen from `lg` up. Below that, `TabBar` and the More tab replace it. */
+export const SIDEBAR_LAST_PAGE_KEY = "coldmail:last-page";
+
 export function Sidebar() {
-  const { user, isGuest } = useAuth();
   const pathname = usePathname();
+  const { user, isGuest, signOut } = useAuth();
+  const router = useRouter();
+  const { resolvedTheme, setTheme } = useTheme();
+
+  const handleSignOut = async () => {
+    await signOut();
+    router.push("/login");
+  };
 
   if (!user) return null;
 
   return (
-    <aside className="hidden w-60 shrink-0 flex-col gap-6 overflow-y-auto px-3 py-5 lg:flex [@media(max-height:720px)]:gap-3">
-      <Logo className="px-3" />
+    <aside className="flex h-screen w-64 flex-col bg-sidebar">
+      <div className="flex items-center justify-between px-6 py-6">
+        <Logo />
+        <button
+          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          title={resolvedTheme === "dark" ? "Light Mode" : "Dark Mode"}
+        >
+          <SunMoon className="h-4 w-4" />
+        </button>
+      </div>
 
-      <NavSection label="Main" items={MAIN_NAV} pathname={pathname} />
-      {NAV_GROUPS.map((group) => (
-        <NavSection
-          key={group.title}
-          label={group.title}
-          title={group.title}
-          items={group.items}
-          pathname={pathname}
-        />
-      ))}
+      <nav data-tour="menu" className="flex-1 py-2">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = pathname === item.href;
 
-      <div className="mt-auto space-y-1">
-        <DemoToggle className="w-full justify-start px-3" />
-        <div className="flex items-center justify-between gap-2">
-          <AccountMenu />
-          {isGuest && (
+          return (
             <Link
-              href={signInHref(pathname)}
-              className="rounded-lg px-3 py-2 text-sm font-semibold text-link hover:bg-muted"
+              key={item.href}
+              href={item.href}
+              onClick={() => localStorage.setItem(SIDEBAR_LAST_PAGE_KEY, item.href)}
+              className={`flex items-center gap-3 px-6 py-2.5 text-sm font-medium transition-colors ${
+                isActive
+                  ? "bg-sidebar-accent text-sidebar-foreground"
+                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              }`}
             >
-              Sign in
+              <Icon className="h-5 w-5" />
+              {item.label}
             </Link>
-          )}
-        </div>
+          );
+        })}
+      </nav>
+
+      <div className="border-t border-sidebar-border p-4">
+        <Link
+          href="/profile"
+          onClick={() => localStorage.setItem(SIDEBAR_LAST_PAGE_KEY, "/profile")}
+          className={`mb-2 flex w-full items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors ${
+            pathname === "/profile"
+              ? "bg-sidebar-accent text-sidebar-foreground"
+              : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          }`}
+        >
+          <UserCircle className="h-5 w-5" />
+          My Profile
+        </Link>
+
+        <Link
+          href="/pricing"
+          onClick={() => localStorage.setItem(SIDEBAR_LAST_PAGE_KEY, "/pricing")}
+          className={`mb-2 flex w-full items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors ${
+            pathname === "/pricing"
+              ? "bg-sidebar-accent text-sidebar-foreground"
+              : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          }`}
+        >
+          <CreditCard className="h-5 w-5" />
+          Pricing
+        </Link>
+
+        {isGuest ? (
+          <Link
+            href={signInHref(pathname)}
+            className="flex w-full items-center gap-3 px-3 py-2.5 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          >
+            <LogIn className="h-5 w-5" />
+            Sign In
+          </Link>
+        ) : (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <button className="flex w-full items-center gap-3 px-3 py-2.5 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground">
+                <LogOut className="h-5 w-5" />
+                Sign Out
+              </button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogTitle>Sign Out</AlertDialogTitle>
+              <AlertDialogDescription>Are you sure you want to sign out?</AlertDialogDescription>
+              <div className="flex justify-between gap-3">
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleSignOut}>Sign Out</AlertDialogAction>
+              </div>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </div>
     </aside>
-  );
-}
-
-interface NavSectionProps {
-  label: string;
-  title?: string;
-  items: NavItem[];
-  pathname: string;
-}
-
-function NavSection({ label, title, items, pathname }: NavSectionProps) {
-  return (
-    <nav aria-label={label} className="space-y-0.5">
-      {title && <p className="px-3 pb-1.5 text-[13px] text-muted-foreground">{title}</p>}
-      {items.map(({ href, label: name, icon: Icon }) => {
-        const isActive = isActivePath(pathname, href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            data-tour={href}
-            aria-current={isActive ? "page" : undefined}
-            onClick={() => writeStorage(LAST_PAGE_KEY, href)}
-            className={cn(
-              "flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
-              isActive
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
-            <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
-            {name}
-          </Link>
-        );
-      })}
-    </nav>
   );
 }

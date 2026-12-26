@@ -1,3 +1,9 @@
 "use client";
 
-export { ScreenError as default } from "@/components/shared/ScreenError";
+import { ByDevice } from "@/components/ByDevice";
+import DesktopError from "@/components/desktop/campaign-detail/error";
+import { ScreenError } from "@/components/phone/shared/ScreenError";
+
+export default function Error(props: { error: Error & { digest?: string }; reset: () => void }) {
+  return <ByDevice desktop={<DesktopError {...props} />} phone={<ScreenError {...props} />} />;
+}

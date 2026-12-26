@@ -149,7 +149,28 @@ function aggregateStats(
 
 // ─── Hook ─────────────────────────────────────────────────────────────────
 
-export function useSenderWarmups(windowHoursDefault = 24) {
+const TEXTS = {
+  pt: {
+    enabled: "Warm-up ativado",
+    paused: "Warm-up pausado",
+    configured: "Warm-up configurado",
+    updated: "Warm-up atualizado",
+    restarted: "Progresso reiniciado",
+    autoPaused: "Warm-up pausado automaticamente",
+  },
+  en: {
+    enabled: "Warm-up enabled",
+    paused: "Warm-up paused",
+    configured: "Warm-up updated",
+    updated: "Warm-up updated",
+    restarted: "Warm-up started over from day 1",
+    autoPaused: "Warm-up paused automatically",
+  },
+};
+
+/** The original warm-up tab is in Portuguese, and the phone's is in English. */
+export function useSenderWarmups(windowHoursDefault = 24, language: keyof typeof TEXTS = "pt") {
+  const texts = TEXTS[language];
   const { user } = useAuth();
   const [warmups, setWarmups] = useState<SenderWarmup[]>([]);
   const [stats, setStats] = useState<StatsMap>({});
@@ -269,7 +290,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
           return;
         }
         setWarmups((prev) => [...prev, data as SenderWarmup]);
-        toast.success(enabled ? "Warm-up enabled" : "Warm-up paused");
+        toast.success(enabled ? texts.enabled : texts.paused);
         return;
       }
 
@@ -297,7 +318,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
       setWarmups((prev) =>
         prev.map((w) => (w.id === existing.id ? ({ ...w, ...patch } as SenderWarmup) : w)),
       );
-      toast.success(enabled ? "Warm-up enabled" : "Warm-up paused");
+      toast.success(enabled ? texts.enabled : texts.paused);
     },
     [user, warmups],
   );
@@ -324,7 +345,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
           return;
         }
         setWarmups((prev) => [...prev, data as SenderWarmup]);
-        toast.success("Warm-up updated");
+        toast.success(texts.configured);
         return;
       }
 
@@ -344,7 +365,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
           w.id === existing.id ? ({ ...w, ...updates, updated_at: now } as SenderWarmup) : w,
         ),
       );
-      toast.success("Warm-up updated");
+      toast.success(texts.updated);
     },
     [user, warmups],
   );
@@ -389,7 +410,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
             : w,
         ),
       );
-      toast.success("Warm-up started over from day 1");
+      toast.success(texts.restarted);
     },
     [user, warmups],
   );
@@ -461,7 +482,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
                   : x,
               ),
             );
-            toast.warning(`Warm-up paused automatically: ${reason}`);
+            toast.warning(`${texts.autoPaused}: ${reason}`);
           });
       }
     }

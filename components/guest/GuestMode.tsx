@@ -3,7 +3,9 @@
 import { Fragment, ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { SignInPrompt } from "@/components/guest/SignInPrompt";
+import { SignInPrompt as PhoneSignInPrompt } from "@/components/phone/guest/SignInPrompt";
 import { useGuest } from "@/hooks/useGuest";
+import { useIsPhone } from "@/hooks/useIsPhone";
 
 /** Loaded on demand, so signed-in users never download the tour library. */
 const GuestTour = dynamic(
@@ -14,6 +16,7 @@ const GuestTour = dynamic(
 /** Wraps the app with what guests need. Signed-in users only get their screens. */
 export function GuestMode({ children }: { children: ReactNode }) {
   const { isGuest, isDemo } = useGuest();
+  const isPhone = useIsPhone();
 
   return (
     <>
@@ -22,7 +25,7 @@ export function GuestMode({ children }: { children: ReactNode }) {
       {isGuest && (
         <>
           <GuestTour />
-          <SignInPrompt />
+          {isPhone ? <PhoneSignInPrompt /> : <SignInPrompt />}
         </>
       )}
     </>

@@ -3,8 +3,8 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { SIDEBAR_LAST_PAGE_KEY } from "@/components/Sidebar";
 import { safeLandingPath } from "@/lib/landingPath";
-import { LAST_PAGE_KEY } from "@/lib/navigation";
 import { readStorage } from "@/lib/storage";
 
 export default function Home() {
@@ -14,7 +14,7 @@ export default function Home() {
   useEffect(() => {
     if (loading) return;
     // `replace`, so Back leaves the app instead of landing here and bouncing forward again.
-    router.replace(safeLandingPath(readStorage(LAST_PAGE_KEY)));
+    router.replace(safeLandingPath(readStorage(SIDEBAR_LAST_PAGE_KEY)));
   }, [loading, router]);
 
   return null;

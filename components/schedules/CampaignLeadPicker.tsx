@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
-import { ChevronRight } from "lucide-react";
+import { useMemo, useCallback } from "react";
+import { ChevronDown, ChevronRight, Users, Megaphone } from "lucide-react";
 import { Email, ScheduleLeadSelection } from "@/types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { NO_CAMPAIGN } from "@/lib/leadStats";
 import { cn } from "@/lib/utils";
 
 interface CampaignWithLeads {
@@ -26,7 +25,7 @@ interface CampaignLeadPickerProps {
 function groupByCampaign(emails: Email[]): CampaignWithLeads[] {
   const groups = new Map<string, Email[]>();
   for (const email of emails) {
-    const name = email.campaign_name || NO_CAMPAIGN;
+    const name = email.campaign_name || "No Campaign";
     const existing = groups.get(name);
     if (existing) {
       existing.push(email);
@@ -60,144 +59,222 @@ export function CampaignLeadPicker({
             l.email.toLowerCase().includes(lower) ||
             (l.lead_name && l.lead_name.toLowerCase().includes(lower)) ||
             l.company.toLowerCase().includes(lower) ||
-            c.campaignName.toLowerCase().includes(lower),
+            c.campaignName.toLowerCase().includes(lower)
         ),
       }))
       .filter((c) => c.leads.length > 0);
   }, [emails, search]);
 
-  /** Every lead of each campaign, including the ones the search is hiding. */
-  const allLeadIds = useMemo(
-    () => new Map(groupByCampaign(emails).map((c) => [c.campaignName, c.leads.map((l) => l.id)])),
-    [emails],
+  const getSelectionForCampaign = useCallback(
+    (campaignName: string): ScheduleLeadSelection | undefined =>
+      selections.find((s) => s.campaignName === campaignName),
+    [selections]
   );
 
-  const selectedIds = useMemo(
-    () =>
-      new Map(
-        selections.map((s) => [
-          s.campaignName,
-          new Set(s.allLeads ? allLeadIds.get(s.campaignName) : s.leadIds),
-        ]),
-      ),
-    [selections, allLeadIds],
+  const isCampaignFullySelected = useCallback(
+    (campaign: CampaignWithLeads): boolean => {
+      const sel = getSelectionForCampaign(campaign.campaignName);
+      if (!sel) return false;
+      return sel.allLeads || sel.leadIds.length === campaign.leads.length;
+    },
+    [getSelectionForCampaign]
   );
 
-  const setCampaignSelection = (campaignName: string, ids: Set<string>) => {
-    const others = selections.filter((s) => s.campaignName !== campaignName);
-    if (ids.size === 0) {
-      onChange(others);
+  const isCampaignPartiallySelected = useCallback(
+    (campaign: CampaignWithLeads): boolean => {
+      const sel = getSelectionForCampaign(campaign.campaignName);
+      if (!sel) return false;
+      if (sel.allLeads) return false;
+      return sel.leadIds.length > 0 && sel.leadIds.length < campaign.leads.length;
+    },
+    [getSelectionForCampaign]
+  );
+
+  const isLeadSelected = useCallback(
+    (campaignName: string, leadId: string): boolean => {
+      const sel = getSelectionForCampaign(campaignName);
+      if (!sel) return false;
+      return sel.allLeads || sel.leadIds.includes(leadId);
+    },
+    [getSelectionForCampaign]
+  );
+
+  const toggleCampaign = (campaign: CampaignWithLeads) => {
+    const isSelected = isCampaignFullySelected(campaign);
+    if (isSelected) {
+      onChange(selections.filter((s) => s.campaignName !== campaign.campaignName));
+    } else {
+      const withoutCurrent = selections.filter(
+        (s) => s.campaignName !== campaign.campaignName
+      );
+      onChange([
+        ...withoutCurrent,
+        {
+          campaignName: campaign.campaignName,
+          leadIds: campaign.leads.map((l) => l.id),
+          allLeads: true,
+        },
+      ]);
+    }
+  };
+
+  const toggleLead = (campaignName: string, leadId: string, totalLeads: number) => {
+    const existing = getSelectionForCampaign(campaignName);
+
+    if (!existing) {
+      onChange([
+        ...selections,
+        { campaignName, leadIds: [leadId], allLeads: false },
+      ]);
       return;
     }
-    const allLeads = ids.size === allLeadIds.get(campaignName)?.length;
-    onChange([...others, { campaignName, leadIds: Array.from(ids), allLeads }]);
-  };
 
-  /** Ticks or clears the leads on screen and keeps the choice made for the hidden ones. */
-  const toggleCampaign = (campaign: CampaignWithLeads, isFullySelected: boolean) => {
-    const ids = new Set(selectedIds.get(campaign.campaignName));
-    for (const lead of campaign.leads) {
-      if (isFullySelected) ids.delete(lead.id);
-      else ids.add(lead.id);
+    let newLeadIds: string[];
+    if (existing.allLeads) {
+      const campaign = campaigns.find((c) => c.campaignName === campaignName);
+      newLeadIds = campaign
+        ? campaign.leads.map((l) => l.id).filter((id) => id !== leadId)
+        : [];
+    } else if (existing.leadIds.includes(leadId)) {
+      newLeadIds = existing.leadIds.filter((id) => id !== leadId);
+    } else {
+      newLeadIds = [...existing.leadIds, leadId];
     }
-    setCampaignSelection(campaign.campaignName, ids);
+
+    if (newLeadIds.length === 0) {
+      onChange(selections.filter((s) => s.campaignName !== campaignName));
+      return;
+    }
+
+    const allSelected = newLeadIds.length === totalLeads;
+    onChange(
+      selections.map((s) =>
+        s.campaignName === campaignName
+          ? { ...s, leadIds: newLeadIds, allLeads: allSelected }
+          : s
+      )
+    );
   };
 
-  const toggleLead = (campaignName: string, leadId: string) => {
-    const ids = new Set(selectedIds.get(campaignName));
-    if (!ids.delete(leadId)) ids.add(leadId);
-    setCampaignSelection(campaignName, ids);
-  };
-
-  const totalSelected = Array.from(selectedIds.values()).reduce((acc, ids) => acc + ids.size, 0);
+  const totalSelected = useMemo(() => {
+    return selections.reduce((acc, s) => {
+      if (s.allLeads) {
+        const campaign = campaigns.find((c) => c.campaignName === s.campaignName);
+        return acc + (campaign ? campaign.leads.length : 0);
+      }
+      return acc + s.leadIds.length;
+    }, 0);
+  }, [selections, campaigns]);
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-baseline justify-between gap-4">
-        <label htmlFor="schedule-lead-search" className="text-sm font-medium">
-          Leads
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <label className="text-sm font-medium text-foreground">
+          Campaigns & Leads
         </label>
-        <span aria-live="polite" className="text-[13px] text-muted-foreground">
-          {totalSelected} selected
+        <span className="text-xs text-muted-foreground">
+          {totalSelected} lead(s) selected
         </span>
       </div>
 
       <Input
-        id="schedule-lead-search"
-        type="search"
-        placeholder="Search campaigns or leads"
+        placeholder="Search campaigns or leads..."
         value={search}
         onChange={(e) => onSearchChange(e.target.value)}
+        className="text-sm"
       />
 
-      <div className="max-h-72 overflow-y-auto">
+      <div className="max-h-[280px] overflow-y-auto rounded-md border border-border">
         {campaigns.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            {emails.length > 0 ? "Nothing matches" : "No leads yet"}
-          </p>
+          <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+            No campaigns available
+          </div>
         ) : (
-          <ul className="divide-y divide-border">
-            {campaigns.map((campaign) => {
-              const isExpanded = expandedCampaigns.has(campaign.campaignName);
-              const selected = selectedIds.get(campaign.campaignName);
-              const isFullySelected = !!selected && campaign.leads.every((l) => selected.has(l.id));
-              const isPartial = !!selected?.size && !isFullySelected;
+          campaigns.map((campaign) => {
+            const isExpanded = expandedCampaigns.has(campaign.campaignName);
+            const isFullySelected = isCampaignFullySelected(campaign);
+            const isPartial = isCampaignPartiallySelected(campaign);
 
-              return (
-                <li key={campaign.campaignName}>
-                  <div className="flex items-center gap-3 px-1">
-                    <Checkbox
-                      checked={isPartial ? "indeterminate" : isFullySelected}
-                      onCheckedChange={() => toggleCampaign(campaign, isFullySelected)}
-                      aria-label={`Select every lead of ${campaign.campaignName}`}
-                    />
-                    <button
-                      type="button"
-                      aria-expanded={isExpanded}
-                      onClick={() => onToggleExpand(campaign.campaignName)}
-                      className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        {campaign.campaignName}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {selected?.size
-                          ? `${selected.size} of ${allLeadIds.get(campaign.campaignName)?.length}`
-                          : campaign.leads.length}
-                      </span>
-                      <ChevronRight
-                        className={cn(
-                          "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
-                          isExpanded && "rotate-90",
-                        )}
-                      />
-                    </button>
+            return (
+              <div key={campaign.campaignName} className="border-b border-border last:border-b-0">
+                <div
+                  className="flex items-center gap-2 px-3 py-2.5 transition-colors hover:bg-muted/50"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onToggleExpand(campaign.campaignName)}
+                    className="flex-shrink-0 text-muted-foreground"
+                  >
+                    {isExpanded ? (
+                      <ChevronDown className="h-4 w-4" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4" />
+                    )}
+                  </button>
+
+                  <Checkbox
+                    checked={isFullySelected}
+                    ref={(el) => {
+                      if (el) {
+                        (el as HTMLButtonElement).dataset.partial = isPartial ? "true" : "false";
+                      }
+                    }}
+                    className={cn(isPartial && "opacity-70")}
+                    onCheckedChange={() => toggleCampaign(campaign)}
+                  />
+
+                  <Megaphone className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+
+                  <button
+                    type="button"
+                    onClick={() => onToggleExpand(campaign.campaignName)}
+                    className="flex flex-1 items-center justify-between text-left"
+                  >
+                    <span className="text-sm font-medium text-foreground">
+                      {campaign.campaignName}
+                    </span>
+                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Users className="h-3 w-3" />
+                      {campaign.leads.length}
+                    </span>
+                  </button>
+                </div>
+
+                {isExpanded && (
+                  <div className="border-t border-border bg-muted/20">
+                    {campaign.leads.map((lead) => (
+                      <div
+                        key={lead.id}
+                        className="flex items-center gap-2 py-1.5 pl-12 pr-3 transition-colors hover:bg-muted/30"
+                      >
+                        <Checkbox
+                          checked={isLeadSelected(campaign.campaignName, lead.id)}
+                          onCheckedChange={() =>
+                            toggleLead(campaign.campaignName, lead.id, campaign.leads.length)
+                          }
+                        />
+                        <div className="flex flex-1 items-center justify-between min-w-0">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm text-foreground">
+                              {lead.lead_name || lead.email}
+                            </p>
+                            {lead.lead_name && (
+                              <p className="truncate text-xs text-muted-foreground">
+                                {lead.email}
+                              </p>
+                            )}
+                          </div>
+                          <span className="ml-2 flex-shrink-0 text-xs text-muted-foreground">
+                            {lead.company}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-
-                  {isExpanded && (
-                    <ul className="pb-2 pl-8">
-                      {campaign.leads.map((lead) => (
-                        <li key={lead.id}>
-                          <label className="flex min-h-11 cursor-pointer items-center gap-3 px-1 py-1.5">
-                            <Checkbox
-                              checked={!!selected?.has(lead.id)}
-                              onCheckedChange={() => toggleLead(campaign.campaignName, lead.id)}
-                            />
-                            <span className="min-w-0 flex-1 text-sm">
-                              <span className="block truncate">{lead.lead_name || lead.email}</span>
-                              <span className="block truncate text-[13px] text-muted-foreground">
-                                {lead.company}
-                              </span>
-                            </span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
     </div>

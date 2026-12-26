@@ -1,37 +1,60 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { CircleHelp, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useGuest } from "@/hooks/useGuest";
 import {
-  findTourTarget,
   openTourOnFirstVisit,
+  setTourOpen,
+  signInHref,
   takeDemoButtonFocus,
   toggleDemo,
 } from "@/lib/guest/store";
 import { NAV_ITEMS } from "@/lib/navigation";
 
-/** Guests have no data of their own, so an empty screen says what it is for and offers some. */
+const DEFAULT_DESCRIPTION = "You're exploring as a guest.";
+
+/** Sits above every screen for guests: what the tab is for, demo data, tour and sign-in. */
 export function GuestBar() {
+  const pathname = usePathname();
   const { screen, hasDemo, isDemo } = useGuest();
+  const demoButtonRef = useRef<HTMLButtonElement>(null);
   const description = NAV_ITEMS.find((item) => item.href === `/${screen}`)?.description;
 
   useEffect(() => {
     openTourOnFirstVisit();
-    if (takeDemoButtonFocus()) findTourTarget("demo")?.focus();
+    if (takeDemoButtonFocus()) demoButtonRef.current?.focus();
   }, []);
 
-  if (!hasDemo || isDemo) return null;
-
   return (
-    <div className="px-5 pb-4 pt-2 lg:px-10 lg:pb-0 lg:pt-6">
-      <div className="mx-auto flex max-w-5xl flex-col gap-3 rounded-2xl bg-highlight p-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm">
-          {description && <span className="font-semibold">{description} </span>}
-          You&apos;re exploring without an account, so it&apos;s empty.
-        </p>
-        <Button data-tour="demo" size="sm" className="shrink-0" onClick={() => toggleDemo(screen)}>
-          Show demo data
+    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2.5 sm:px-6 lg:px-8">
+      <p className="flex-1 sm:min-w-[12rem] text-sm text-muted-foreground">
+        {isDemo ? "Showing made-up data. " : ""}
+        {description ?? DEFAULT_DESCRIPTION}
+      </p>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {hasDemo && (
+          <Button
+            ref={demoButtonRef}
+            data-tour="demo"
+            size="sm"
+            variant={isDemo ? "outline" : "default"}
+            onClick={() => toggleDemo(screen)}
+          >
+            {isDemo ? <EyeOff className="mr-1.5 h-4 w-4" /> : <Eye className="mr-1.5 h-4 w-4" />}
+            {isDemo ? "Hide demo data" : "Show demo data"}
+          </Button>
+        )}
+        <Button data-tour="replay" size="sm" variant="ghost" onClick={() => setTourOpen(true)}>
+          <CircleHelp className="mr-1.5 h-4 w-4" />
+          Quick tour
+        </Button>
+        <Button size="sm" variant="outline" asChild>
+          <Link href={signInHref(pathname)}>Sign in</Link>
         </Button>
       </div>
     </div>

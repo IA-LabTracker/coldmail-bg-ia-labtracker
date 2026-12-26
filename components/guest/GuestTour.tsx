@@ -4,71 +4,66 @@ import { useEffect } from "react";
 import { driver, DriveStep } from "driver.js";
 import "driver.js/dist/driver.css";
 import { useGuest } from "@/hooks/useGuest";
+import { isPhoneNow } from "@/hooks/useIsPhone";
 import { findTourTarget, isDemoOn, setTourOpen, toggleDemo } from "@/lib/guest/store";
-import { MAIN_NAV, NAV_ITEMS } from "@/lib/navigation";
 
-/** Below `lg` the tour follows the tab bar, where these are all under one tab. */
-const MORE_TAB = {
-  href: "/more",
-  label: "More",
-  description:
-    "LinkedIn, schedules, templates and lead search, plus your mailboxes, imports and settings.",
-};
-
+/** Three steps at most: what the app does, where things are, and made-up data to look around. */
 function buildSteps(screen: string, isPhone: boolean): DriveStep[] {
-  const items = isPhone ? [...MAIN_NAV, MORE_TAB] : NAV_ITEMS;
-  const tabs: DriveStep[] = items.map(({ href, label, description }) => ({
-    element: () => findTourTarget(href)!,
-    popover: {
-      title: label,
-      description,
-      side: isPhone ? "top" : "right",
-      align: "center",
-    },
-  }));
-
   const canShowDemo = !isDemoOn(screen);
-  const demo: DriveStep = {
-    element: () => findTourTarget("demo")!,
-    popover: {
-      title: canShowDemo ? "See it filled in" : "Made-up data",
-      description: canShowDemo
-        ? "Every screen has this button. It loads made-up data, so nothing real is shown."
-        : "Everything here is made up. Hide it to see the screen as a new account does.",
-      side: isPhone || canShowDemo ? "bottom" : "right",
-      align: "end",
-      doneBtnText: canShowDemo ? "Show demo data" : "Done",
-      onDoneClick: (_element, _step, { driver: tour }) => {
-        tour.destroy();
-        if (canShowDemo) toggleDemo(screen);
-      },
-    },
-  };
 
-  return [
+  const steps: DriveStep[] = [
     {
       popover: {
         title: "Welcome to Cold Email Pro",
-        description:
-          "It finds leads, emails them, and tracks who replies. Here is what each tab does.",
+        description: "It finds leads, emails them, and tracks who replies.",
         nextBtnText: "Start",
         showButtons: ["next", "close"],
       },
     },
-    ...tabs,
-    // Pricing and More have no demo button.
-    ...(findTourTarget("demo") ? [demo] : []),
+    {
+      element: () => findTourTarget("menu")!,
+      popover: {
+        title: "Everything is in this menu",
+        description: isPhone
+          ? "Replies are in Inbox, your contacts in Leads, and results in Campaigns. The rest is under More."
+          : "Find leads in Search & Trigger, read their replies in Inbox, and compare results in Campaigns.",
+        side: isPhone ? "top" : "right",
+        align: isPhone ? "center" : "start",
+      },
+    },
   ];
+
+  // Pricing and More have no demo button.
+  if (findTourTarget("demo")) {
+    steps.push({
+      element: () => findTourTarget("demo")!,
+      popover: {
+        title: canShowDemo ? "See it filled in" : "Made-up data",
+        description: canShowDemo
+          ? "Every screen has this button. It loads made-up data, so nothing real is shown."
+          : "Everything here is made up. Hide it to see the screen as a new account does.",
+        side: "bottom",
+        align: "end",
+        doneBtnText: canShowDemo ? "Show demo data" : "Done",
+        onDoneClick: (_element, _step, { driver: tour }) => {
+          tour.destroy();
+          if (canShowDemo) toggleDemo(screen);
+        },
+      },
+    });
+  }
+
+  return steps;
 }
 
-/** Guided tour of the tabs. Opens by itself on a guest's first visit. */
+/** Quick tour for guests. Opens by itself on the first visit. */
 export function GuestTour() {
   const { tourOpen, screen } = useGuest();
 
   useEffect(() => {
     if (!tourOpen) return;
     let unmounted = false;
-    const isPhone = !window.matchMedia("(min-width: 1024px)").matches;
+    const isPhone = isPhoneNow();
 
     const tour = driver({
       steps: buildSteps(screen, isPhone),
@@ -80,7 +75,7 @@ export function GuestTour() {
       doneBtnText: "Done",
       overlayOpacity: 0.6,
       stagePadding: 0,
-      stageRadius: 10,
+      stageRadius: isPhone ? 10 : 6,
       disableActiveInteraction: true,
       // The bubble moves between steps, so a second tap on "Next" may land beside it.
       overlayClickBehavior: isPhone ? "none" : "close",

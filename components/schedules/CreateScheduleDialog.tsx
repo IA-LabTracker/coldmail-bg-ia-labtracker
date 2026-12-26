@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect } from "react";
-import { addDays, format } from "date-fns";
+import { format } from "date-fns";
 import {
   Email,
   Schedule,
@@ -30,10 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FilterChips } from "@/components/shared/FilterChips";
-import { NO_CAMPAIGN } from "@/lib/leadStats";
-import { joinHour, splitHour } from "@/lib/scheduleText";
+import { cn } from "@/lib/utils";
 import { DaySelector } from "./DaySelector";
 import { CampaignLeadPicker } from "./CampaignLeadPicker";
 import { SenderEmailSelect } from "@/components/sender-emails/SenderEmailSelect";
@@ -44,33 +41,30 @@ interface CreateScheduleDialogProps {
   emails: Email[];
   senderEmails: SenderEmail[];
   editingSchedule: Schedule | null;
-  onSave: (
-    data: Omit<
-      Schedule,
-      "id" | "user_id" | "created_at" | "updated_at" | "leads_sent" | "last_run_at" | "next_run_at"
-    >,
-  ) => void;
+  onSave: (data: Omit<Schedule, "id" | "user_id" | "created_at" | "updated_at" | "leads_sent" | "last_run_at" | "next_run_at">) => void;
 }
 
-const HOURS = Array.from({ length: 12 }, (_, i) => i + 1);
-const MINUTES = ["00", "15", "30", "45"];
-
-function getQuickDates(): { value: string; label: string }[] {
-  const today = new Date();
-  // Sunday is 0, so on a Sunday the next Monday is also tomorrow.
-  const daysToMonday = 8 - (today.getDay() || 7);
-  const options = [
-    { value: format(today, "yyyy-MM-dd"), label: "Today" },
-    { value: format(addDays(today, 1), "yyyy-MM-dd"), label: "Tomorrow" },
-  ];
-  if (daysToMonday > 1) {
-    options.push({
-      value: format(addDays(today, daysToMonday), "yyyy-MM-dd"),
-      label: "Next Monday",
-    });
-  }
-  return options;
-}
+const QUICK_DATE_OPTIONS = [
+  { label: "Today", getValue: () => new Date() },
+  {
+    label: "Tomorrow",
+    getValue: () => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return d;
+    },
+  },
+  {
+    label: "Next Monday",
+    getValue: () => {
+      const d = new Date();
+      const day = d.getDay();
+      const diff = day === 0 ? 1 : 8 - day;
+      d.setDate(d.getDate() + diff);
+      return d;
+    },
+  },
+];
 
 export function CreateScheduleDialog({
   open,
@@ -84,18 +78,18 @@ export function CreateScheduleDialog({
   const [type, setType] = useState<ScheduleType>(editingSchedule?.type ?? "one_time");
   const [scheduledDate, setScheduledDate] = useState<Date | undefined>(
     editingSchedule?.scheduled_date
-      ? (parseScheduleDateLocal(editingSchedule.scheduled_date) ?? undefined)
-      : undefined,
+      ? parseScheduleDateLocal(editingSchedule.scheduled_date) ?? undefined
+      : undefined
   );
   const [scheduledTime, setScheduledTime] = useState(editingSchedule?.scheduled_time ?? "10:00");
   const [recurringDays, setRecurringDays] = useState<WeekDay[]>(
-    editingSchedule?.recurring_days ?? [],
+    editingSchedule?.recurring_days ?? []
   );
   const [senderEmailId, setSenderEmailId] = useState<string | null>(
-    editingSchedule?.sender_email_id ?? null,
+    editingSchedule?.sender_email_id ?? null
   );
   const [selections, setSelections] = useState<ScheduleLeadSelection[]>(
-    editingSchedule?.lead_selections ?? [],
+    editingSchedule?.lead_selections ?? []
   );
   const [leadSearch, setLeadSearch] = useState("");
   const [expandedCampaigns, setExpandedCampaigns] = useState<Set<string>>(new Set());
@@ -106,8 +100,8 @@ export function CreateScheduleDialog({
       setType(editingSchedule.type);
       setScheduledDate(
         editingSchedule.scheduled_date
-          ? (parseScheduleDateLocal(editingSchedule.scheduled_date) ?? undefined)
-          : undefined,
+          ? parseScheduleDateLocal(editingSchedule.scheduled_date) ?? undefined
+          : undefined
       );
       setScheduledTime(editingSchedule.scheduled_time);
       setRecurringDays(editingSchedule.recurring_days);
@@ -133,7 +127,7 @@ export function CreateScheduleDialog({
       if (!newOpen) resetForm();
       onOpenChange(newOpen);
     },
-    [onOpenChange, resetForm],
+    [onOpenChange, resetForm]
   );
 
   const handleToggleExpand = useCallback((campaignName: string) => {
@@ -151,7 +145,9 @@ export function CreateScheduleDialog({
   const totalSelectedLeads = useMemo(() => {
     return selections.reduce((acc, s) => {
       if (s.allLeads) {
-        const campaign = emails.filter((e) => (e.campaign_name || NO_CAMPAIGN) === s.campaignName);
+        const campaign = emails.filter(
+          (e) => (e.campaign_name || "No Campaign") === s.campaignName
+        );
         return acc + campaign.length;
       }
       return acc + s.leadIds.length;
@@ -175,7 +171,9 @@ export function CreateScheduleDialog({
       type,
       status: editingSchedule?.status ?? "active",
       scheduled_date:
-        type === "one_time" && scheduledDate ? format(scheduledDate, "yyyy-MM-dd") : null,
+        type === "one_time" && scheduledDate
+          ? format(scheduledDate, "yyyy-MM-dd")
+          : null,
       scheduled_time: scheduledTime,
       recurring_days: type === "recurring" ? recurringDays : [],
       sender_email_id: senderEmailId,
@@ -188,103 +186,172 @@ export function CreateScheduleDialog({
 
   const isEditing = !!editingSchedule;
 
-  const [hour24, minute] = scheduledTime.split(":");
-  const { hour12, period } = splitHour(Number(hour24));
-  const setHour = (nextHour12: number, nextPeriod: string) => {
-    const hour = String(joinHour(nextHour12, nextPeriod)).padStart(2, "0");
-    setScheduledTime(`${hour}:${minute}`);
-  };
-
-  const dateValue = scheduledDate ? format(scheduledDate, "yyyy-MM-dd") : "";
-
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="gap-6 sm:max-h-[90vh]">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[600px]">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit schedule" : "New schedule"}</DialogTitle>
+          <DialogTitle>{isEditing ? "Edit Schedule" : "New Schedule"}</DialogTitle>
           <DialogDescription>
-            Sends to the chosen leads by itself, once or every week.
+            {isEditing
+              ? "Update the dispatch schedule configuration"
+              : "Configure a new dispatch schedule for your leads"}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-w-0 space-y-6">
+        <div className="space-y-5 py-2">
           <div className="space-y-2">
-            <Label htmlFor="schedule-name">Name</Label>
+            <Label htmlFor="schedule-name">Schedule Name</Label>
             <Input
               id="schedule-name"
-              placeholder="Weekly follow-up"
+              placeholder="e.g. Weekly Campaign Dispatch"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
 
-          <Tabs value={type} onValueChange={(value) => setType(value as ScheduleType)}>
-            <TabsList className="w-full [&>button]:flex-1">
-              <TabsTrigger value="one_time">Once</TabsTrigger>
-              <TabsTrigger value="recurring">Every week</TabsTrigger>
-            </TabsList>
+          <div className="space-y-2">
+            <Label>Schedule Type</Label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setType("one_time")}
+                className={cn(
+                  "flex-1 rounded-md border px-4 py-2.5 text-sm font-medium transition-colors",
+                  type === "one_time"
+                    ? "border-primary bg-primary/5 text-primary"
+                    : "border-input bg-card text-muted-foreground hover:text-foreground"
+                )}
+              >
+                One-time
+              </button>
+              <button
+                type="button"
+                onClick={() => setType("recurring")}
+                className={cn(
+                  "flex-1 rounded-md border px-4 py-2.5 text-sm font-medium transition-colors",
+                  type === "recurring"
+                    ? "border-primary bg-primary/5 text-primary"
+                    : "border-input bg-card text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Recurring
+              </button>
+            </div>
+          </div>
 
-            <TabsContent value="one_time" className="mt-4 space-y-3">
+          {type === "one_time" && (
+            <div className="space-y-2">
+              <Label>Date</Label>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_DATE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setScheduledDate(opt.getValue())}
+                    className={cn(
+                      "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                      scheduledDate &&
+                        format(scheduledDate, "yyyy-MM-dd") ===
+                          format(opt.getValue(), "yyyy-MM-dd")
+                        ? "bg-primary/10 text-primary"
+                        : "bg-muted text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
               <Input
                 type="date"
-                aria-label="Date"
-                value={dateValue}
+                value={scheduledDate ? format(scheduledDate, "yyyy-MM-dd") : ""}
                 min={format(new Date(), "yyyy-MM-dd")}
                 onChange={(e) => {
                   const val = e.target.value;
                   setScheduledDate(val ? new Date(val + "T00:00:00") : undefined);
                 }}
               />
-              <FilterChips
-                label="Common dates"
-                options={getQuickDates()}
-                value={dateValue}
-                onChange={(value) => setScheduledDate(new Date(value + "T00:00:00"))}
-              />
-            </TabsContent>
+            </div>
+          )}
 
-            <TabsContent value="recurring" className="mt-4">
+          {type === "recurring" && (
+            <div className="space-y-2">
+              <Label>Recurring Days</Label>
               <DaySelector selectedDays={recurringDays} onChange={setRecurringDays} />
-            </TabsContent>
-          </Tabs>
+            </div>
+          )}
 
-          <div role="group" aria-labelledby="schedule-time" className="space-y-2">
-            <Label id="schedule-time">Time</Label>
-            <div className="grid grid-cols-3 gap-2 sm:max-w-xs">
+          <div className="space-y-2">
+            <Label>Time</Label>
+            <div className="flex items-center gap-2">
               <Select
-                value={String(hour12)}
-                onValueChange={(value) => setHour(Number(value), period)}
+                value={(() => {
+                  const h = parseInt(scheduledTime.split(":")[0], 10);
+                  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+                  return String(h12);
+                })()}
+                onValueChange={(hour12) => {
+                  const h = parseInt(scheduledTime.split(":")[0], 10);
+                  const isPM = h >= 12;
+                  const m = scheduledTime.split(":")[1];
+                  const h12 = parseInt(hour12, 10);
+                  let h24: number;
+                  if (isPM) {
+                    h24 = h12 === 12 ? 12 : h12 + 12;
+                  } else {
+                    h24 = h12 === 12 ? 0 : h12;
+                  }
+                  setScheduledTime(`${String(h24).padStart(2, "0")}:${m}`);
+                }}
               >
-                <SelectTrigger aria-label="Hour">
+                <SelectTrigger className="w-[80px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {HOURS.map((hour) => (
-                    <SelectItem key={hour} value={String(hour)}>
-                      {hour}
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                    <SelectItem key={h} value={String(h)}>
+                      {h}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <span className="text-sm font-medium text-muted-foreground">:</span>
+
+              <Select
+                value={scheduledTime.split(":")[1]}
+                onValueChange={(minute) => {
+                  const h = scheduledTime.split(":")[0];
+                  setScheduledTime(`${h}:${minute}`);
+                }}
+              >
+                <SelectTrigger className="w-[80px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {["00", "15", "30", "45"].map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
 
               <Select
-                value={minute}
-                onValueChange={(value) => setScheduledTime(`${hour24}:${value}`)}
+                value={parseInt(scheduledTime.split(":")[0], 10) >= 12 ? "PM" : "AM"}
+                onValueChange={(ampm) => {
+                  const h = parseInt(scheduledTime.split(":")[0], 10);
+                  const m = scheduledTime.split(":")[1];
+                  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+                  let h24: number;
+                  if (ampm === "PM") {
+                    h24 = h12 === 12 ? 12 : h12 + 12;
+                  } else {
+                    h24 = h12 === 12 ? 0 : h12;
+                  }
+                  setScheduledTime(`${String(h24).padStart(2, "0")}:${m}`);
+                }}
               >
-                <SelectTrigger aria-label="Minutes">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {MINUTES.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {option}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={period} onValueChange={(value) => setHour(hour12, value)}>
-                <SelectTrigger aria-label="AM or PM">
+                <SelectTrigger className="w-[80px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -295,13 +362,19 @@ export function CreateScheduleDialog({
             </div>
           </div>
 
-          <div role="group" aria-labelledby="schedule-sender" className="space-y-2">
-            <Label id="schedule-sender">Sender email</Label>
+          <div className="space-y-2">
+            <Label>Sender Email</Label>
             <SenderEmailSelect
               senderEmails={senderEmails}
               value={senderEmailId}
               onChange={setSenderEmailId}
+              placeholder="Select sender email for this schedule"
             />
+            {senderEmails.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                No sender emails configured. Add one in the Sender Emails page.
+              </p>
+            )}
           </div>
 
           <CampaignLeadPicker
@@ -320,7 +393,7 @@ export function CreateScheduleDialog({
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={!isValid}>
-            {isEditing ? "Save" : "Create schedule"}
+            {isEditing ? "Save Changes" : "Create Schedule"}
           </Button>
         </DialogFooter>
       </DialogContent>

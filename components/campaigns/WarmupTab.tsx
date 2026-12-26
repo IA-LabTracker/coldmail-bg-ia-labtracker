@@ -1,17 +1,60 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Mail } from "lucide-react";
 import { toast } from "sonner";
 import { SenderEmail } from "@/types";
-import { EmptyTable } from "@/components/shared/EmptyTable";
-import { MetricStrip } from "@/components/shared/MetricStrip";
-import { Panel } from "@/components/shared/Page";
-import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useSenderEmails } from "@/hooks/useSenderEmails";
 import { computeWarmupProgress, useSenderWarmups } from "@/hooks/useSenderWarmups";
-import { WarmupRow } from "./WarmupRow";
+import { WarmupCard } from "./WarmupCard";
 import { WarmupSettingsDialog } from "./WarmupSettingsDialog";
+
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div>
+      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="mt-0.5 text-sm font-medium tabular-nums text-foreground">
+        {value}
+        {sub && <span className="text-muted-foreground"> {sub}</span>}
+      </p>
+    </div>
+  );
+}
+
+function SummaryBar({
+  activeCount,
+  totalSenders,
+  totalWarmupToday,
+  totalWarmupSent,
+}: {
+  activeCount: number;
+  totalSenders: number;
+  totalWarmupToday: number;
+  totalWarmupSent: number;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-10 gap-y-3 border-b border-border pb-4">
+      <Stat label="Ativos" value={`${activeCount}`} sub={`/ ${totalSenders}`} />
+      <Stat
+        label="Warm-up hoje"
+        value={`${totalWarmupSent}`}
+        sub={`/ ${totalWarmupToday}`}
+      />
+    </div>
+  );
+}
+
+function EmptyState() {
+  return (
+    <div className="rounded-lg border border-dashed border-border py-16 text-center">
+      <p className="text-sm font-medium text-foreground">No senders configured</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Warm-up runs per mailbox. Add a sender in{" "}
+        <span className="font-medium text-foreground">/sender-emails</span> to get started.
+      </p>
+    </div>
+  );
+}
 
 export function WarmupTab() {
   const { senderEmails, loading: loadingSenders } = useSenderEmails();
@@ -44,9 +87,10 @@ export function WarmupTab() {
       markToppedOut(w.sender_email_id);
 
       if (didInitialScan.current && sender) {
-        toast.success(`${sender.email_address} reached its target of ${w.daily_limit} a day.`, {
-          duration: 6000,
-        });
+        toast.success(
+          `${sender.email_address} reached ${w.daily_limit}/day — now on cruise.`,
+          { duration: 6000 },
+        );
       }
     }
 
@@ -58,7 +102,11 @@ export function WarmupTab() {
     [senderEmails],
   );
 
-  const { activeCount, totalWarmupToday, totalWarmupSent } = useMemo(() => {
+  const {
+    activeCount,
+    totalWarmupToday,
+    totalWarmupSent,
+  } = useMemo(() => {
     let activeCount = 0;
     let totalWarmupToday = 0;
     let totalWarmupSent = 0;
@@ -68,7 +116,8 @@ export function WarmupTab() {
       totalWarmupSent += sent;
       if (w?.enabled) {
         activeCount++;
-        totalWarmupToday += computeWarmupProgress(w).todayVolume;
+        const progress = computeWarmupProgress(w);
+        totalWarmupToday += progress.todayVolume;
       } else {
         // It sends nothing else today, so what it sent before the pause is its whole share.
         totalWarmupToday += sent;
@@ -78,49 +127,53 @@ export function WarmupTab() {
   }, [activeSenders, warmupsBySenderId, stats]);
 
   const settingsSender: SenderEmail | null = settingsFor
-    ? (activeSenders.find((s) => s.id === settingsFor) ?? null)
+    ? activeSenders.find((s) => s.id === settingsFor) ?? null
     : null;
-  const settingsWarmup = settingsFor ? (warmupsBySenderId.get(settingsFor) ?? null) : null;
+  const settingsWarmup = settingsFor ? warmupsBySenderId.get(settingsFor) ?? null : null;
 
-  if (loadingSenders || loadingWarmups) return <RowsSkeleton rows={4} />;
+  if (loadingSenders || loadingWarmups) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-16 w-full rounded-xl" />
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-36 w-full rounded-xl" />
+        ))}
+      </div>
+    );
+  }
 
   if (activeSenders.length === 0) {
-    return (
-      <EmptyTable
-        icon={Mail}
-        title="No mailboxes yet"
-        description="Warm-up runs per mailbox. Add one in Sender emails."
-      />
-    );
+    return <EmptyState />;
   }
 
   return (
     <>
-      <MetricStrip
-        className="mb-6 grid-cols-2 sm:max-w-sm"
-        metrics={[
-          { label: "Warming up", value: `${activeCount} of ${activeSenders.length}` },
-          { label: "Sent today", value: `${totalWarmupSent} of ${totalWarmupToday}` },
-        ]}
+      <SummaryBar
+        activeCount={activeCount}
+        totalSenders={activeSenders.length}
+        totalWarmupToday={totalWarmupToday}
+        totalWarmupSent={totalWarmupSent}
       />
 
-      <Panel className="lg:border-t">
+      <div className="mt-5 flex flex-col gap-2">
         {activeSenders.map((sender) => {
           const warmup = warmupsBySenderId.get(sender.id) ?? null;
+          const progress = warmup ? computeWarmupProgress(warmup) : null;
+          const senderStats = stats[sender.id] ?? null;
           return (
-            <WarmupRow
+            <WarmupCard
               key={sender.id}
               sender={sender}
               warmup={warmup}
-              progress={warmup ? computeWarmupProgress(warmup) : null}
-              stats={stats[sender.id] ?? null}
+              progress={progress}
+              stats={senderStats}
               onToggle={(enabled) => setEnabled(sender.id, enabled)}
               onOpenSettings={() => setSettingsFor(sender.id)}
               onReset={() => resetProgress(sender.id)}
             />
           );
         })}
-      </Panel>
+      </div>
 
       <WarmupSettingsDialog
         open={!!settingsFor}

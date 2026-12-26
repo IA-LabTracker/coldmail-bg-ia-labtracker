@@ -1,14 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { useForm, type FieldErrors } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,8 +33,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { Loader2 } from "lucide-react";
-import { ErrorMessage } from "@/components/shared/ErrorMessage";
+import { AlertCircle, Loader2, User, MapPin, Send, Building2 } from "lucide-react";
 import { SenderEmail } from "@/types";
 import { SenderEmailSelect } from "@/components/sender-emails/SenderEmailSelect";
 
@@ -98,25 +102,14 @@ export function CreateLeadDialog({
 }: CreateLeadDialogProps) {
   const { user } = useAuth();
 
-  const [tab, setTab] = useState("general");
-
   const form = useForm<CreateLeadFormValues>({
     resolver: zodResolver(createLeadSchema),
     defaultValues,
   });
 
   const handleOpenChange = (newOpen: boolean) => {
-    if (!newOpen) {
-      form.reset(defaultValues);
-      setTab("general");
-    }
+    if (!newOpen) form.reset(defaultValues);
     onOpenChange(newOpen);
-  };
-
-  /** The invalid field may be on a tab that isn't open. */
-  const onInvalid = (errors: FieldErrors<CreateLeadFormValues>) => {
-    const onlySender = Object.keys(errors).every((field) => field === "sender_email");
-    setTab(onlySender ? "email-config" : "general");
   };
 
   const onSubmit = async (values: CreateLeadFormValues) => {
@@ -171,35 +164,50 @@ export function CreateLeadDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        aria-describedby={undefined}
-        className="flex max-w-2xl flex-col overflow-hidden max-sm:h-[92dvh] sm:max-h-[90vh]"
-      >
-        <DialogHeader>
-          <DialogTitle>New lead</DialogTitle>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-hidden flex flex-col">
+        <DialogHeader className="pb-4 border-b">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
+              <Building2 className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <DialogTitle className="text-lg">New Lead</DialogTitle>
+              <DialogDescription className="text-sm text-muted-foreground">
+                Add a new lead to your outreach pipeline
+              </DialogDescription>
+            </div>
+          </div>
         </DialogHeader>
 
         {form.formState.errors.root && (
-          <ErrorMessage message={form.formState.errors.root.message ?? "Failed to save the lead"} />
+          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 mx-1">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {form.formState.errors.root.message}
+          </div>
         )}
 
         <Form {...form}>
           <form
-            onSubmit={form.handleSubmit(onSubmit, onInvalid)}
+            onSubmit={form.handleSubmit(onSubmit)}
             className="flex flex-col flex-1 overflow-hidden"
           >
-            <Tabs
-              value={tab}
-              onValueChange={setTab}
-              className="flex flex-col flex-1 overflow-hidden"
-            >
-              <TabsList className="flex w-full shrink-0 [&>button]:flex-1">
-                <TabsTrigger value="general">Details</TabsTrigger>
-                <TabsTrigger value="location">Location</TabsTrigger>
-                <TabsTrigger value="email-config">Sending</TabsTrigger>
+            <Tabs defaultValue="general" className="flex flex-col flex-1 overflow-hidden">
+              <TabsList className="w-full grid grid-cols-3 shrink-0">
+                <TabsTrigger value="general" className="text-xs gap-1">
+                  <User className="h-3.5 w-3.5" />
+                  General
+                </TabsTrigger>
+                <TabsTrigger value="location" className="text-xs gap-1">
+                  <MapPin className="h-3.5 w-3.5" />
+                  Location
+                </TabsTrigger>
+                <TabsTrigger value="email-config" className="text-xs gap-1">
+                  <Send className="h-3.5 w-3.5" />
+                  Email Config
+                </TabsTrigger>
               </TabsList>
 
-              <div className="-mx-1 mt-4 flex-1 overflow-y-auto px-1 pb-1">
+              <div className="flex-1 overflow-y-auto mt-4 pr-1">
                 {/* General Tab */}
                 <TabsContent value="general" className="mt-0 space-y-4">
                   <div className="grid grid-cols-2 gap-4">
@@ -208,8 +216,8 @@ export function CreateLeadDialog({
                       name="lead_name"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Name *
+                          <FormLabel className="text-xs text-muted-foreground">
+                            Lead Name *
                           </FormLabel>
                           <FormControl>
                             <Input placeholder="John Doe" {...field} />
@@ -223,11 +231,9 @@ export function CreateLeadDialog({
                       name="email"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Email *
-                          </FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Email *</FormLabel>
                           <FormControl>
-                            <Input type="email" placeholder="john@company.com" {...field} />
+                            <Input placeholder="john@company.com" {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -241,9 +247,7 @@ export function CreateLeadDialog({
                       name="company"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Company *
-                          </FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Company *</FormLabel>
                           <FormControl>
                             <Input placeholder="Acme Inc." {...field} />
                           </FormControl>
@@ -256,9 +260,9 @@ export function CreateLeadDialog({
                       name="phone"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">Phone</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Phone</FormLabel>
                           <FormControl>
-                            <Input type="tel" placeholder="+55 (11) 99999-0000" {...field} />
+                            <Input placeholder="+55 (11) 99999-0000" {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -272,9 +276,7 @@ export function CreateLeadDialog({
                       name="campaign_name"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Campaign
-                          </FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Campaign</FormLabel>
                           {campaignNames.length > 0 ? (
                             <Select
                               onValueChange={(val) => field.onChange(val === "__new__" ? "" : val)}
@@ -288,7 +290,7 @@ export function CreateLeadDialog({
                             >
                               <FormControl>
                                 <SelectTrigger>
-                                  <SelectValue placeholder="None" />
+                                  <SelectValue placeholder="Select campaign" />
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
@@ -297,7 +299,7 @@ export function CreateLeadDialog({
                                     {name}
                                   </SelectItem>
                                 ))}
-                                <SelectItem value="__new__">New campaign</SelectItem>
+                                <SelectItem value="__new__">+ Type new...</SelectItem>
                               </SelectContent>
                             </Select>
                           ) : (
@@ -326,8 +328,8 @@ export function CreateLeadDialog({
                       name="lead_classification"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Interest
+                          <FormLabel className="text-xs text-muted-foreground">
+                            Classification
                           </FormLabel>
                           <Select onValueChange={field.onChange} value={field.value}>
                             <FormControl>
@@ -347,15 +349,13 @@ export function CreateLeadDialog({
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                  <div className="grid grid-cols-3 gap-4">
                     <FormField
                       control={form.control}
                       name="status"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Status
-                          </FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Status</FormLabel>
                           <Select onValueChange={field.onChange} value={field.value}>
                             <FormControl>
                               <SelectTrigger>
@@ -363,7 +363,7 @@ export function CreateLeadDialog({
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              <SelectItem value="researched">Not sent</SelectItem>
+                              <SelectItem value="researched">Researched</SelectItem>
                               <SelectItem value="sent">Sent</SelectItem>
                               <SelectItem value="replied">Replied</SelectItem>
                               <SelectItem value="bounced">Bounced</SelectItem>
@@ -380,9 +380,7 @@ export function CreateLeadDialog({
                       name="lead_category"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Category
-                          </FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Category</FormLabel>
                           <FormControl>
                             <Input placeholder="Category" {...field} />
                           </FormControl>
@@ -395,7 +393,7 @@ export function CreateLeadDialog({
                       name="client_tag"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">Tag</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Tag</FormLabel>
                           <FormControl>
                             <Input placeholder="Tag" {...field} />
                           </FormControl>
@@ -403,14 +401,15 @@ export function CreateLeadDialog({
                         </FormItem>
                       )}
                     />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-4">
                     <FormField
                       control={form.control}
                       name="region"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Region *
-                          </FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Region *</FormLabel>
                           <FormControl>
                             <Input placeholder="Region" {...field} />
                           </FormControl>
@@ -423,9 +422,7 @@ export function CreateLeadDialog({
                       name="industry"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">
-                            Industry *
-                          </FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">Industry *</FormLabel>
                           <FormControl>
                             <Input placeholder="Industry" {...field} />
                           </FormControl>
@@ -438,7 +435,9 @@ export function CreateLeadDialog({
                       name="client_step"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">Step</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">
+                            Client Step
+                          </FormLabel>
                           <Select
                             onValueChange={(val) => field.onChange(val === "none" ? "" : val)}
                             value={field.value || "none"}
@@ -449,12 +448,12 @@ export function CreateLeadDialog({
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              <SelectItem value="none">None</SelectItem>
-                              <SelectItem value="first_send">First send</SelectItem>
-                              <SelectItem value="follow_1">Follow-up 1</SelectItem>
-                              <SelectItem value="follow_2">Follow-up 2</SelectItem>
-                              <SelectItem value="follow_3">Follow-up 3</SelectItem>
-                              <SelectItem value="finished">Finished</SelectItem>
+                              <SelectItem value="none">-</SelectItem>
+                              <SelectItem value="first_send">first_send</SelectItem>
+                              <SelectItem value="follow_1">follow_1</SelectItem>
+                              <SelectItem value="follow_2">follow_2</SelectItem>
+                              <SelectItem value="follow_3">follow_3</SelectItem>
+                              <SelectItem value="finished">finished</SelectItem>
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -468,8 +467,8 @@ export function CreateLeadDialog({
                     name="keywords"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">
-                          Keywords, separated by commas
+                        <FormLabel className="text-xs text-muted-foreground">
+                          Keywords (comma separated)
                         </FormLabel>
                         <FormControl>
                           <Input placeholder="saas, b2b, marketing" {...field} />
@@ -484,7 +483,7 @@ export function CreateLeadDialog({
                     name="notes"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">Notes</FormLabel>
+                        <FormLabel className="text-xs text-muted-foreground">Notes</FormLabel>
                         <FormControl>
                           <Textarea
                             placeholder="Notes about this lead..."
@@ -506,7 +505,7 @@ export function CreateLeadDialog({
                       name="city"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">City</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">City</FormLabel>
                           <FormControl>
                             <Input placeholder="City" {...field} />
                           </FormControl>
@@ -519,7 +518,7 @@ export function CreateLeadDialog({
                       name="state"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-[13px] text-muted-foreground">State</FormLabel>
+                          <FormLabel className="text-xs text-muted-foreground">State</FormLabel>
                           <FormControl>
                             <Input placeholder="State" {...field} />
                           </FormControl>
@@ -534,7 +533,7 @@ export function CreateLeadDialog({
                     name="address"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">Address</FormLabel>
+                        <FormLabel className="text-xs text-muted-foreground">Address</FormLabel>
                         <FormControl>
                           <Input placeholder="Full address" {...field} />
                         </FormControl>
@@ -548,8 +547,8 @@ export function CreateLeadDialog({
                     name="google_maps_url"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">
-                          Google Maps link
+                        <FormLabel className="text-xs text-muted-foreground">
+                          Google Maps URL
                         </FormLabel>
                         <FormControl>
                           <Input placeholder="https://maps.google.com/..." {...field} />
@@ -567,21 +566,18 @@ export function CreateLeadDialog({
                     name="sender_email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">
-                          Sender email
+                        <FormLabel className="text-xs text-muted-foreground">
+                          Sender Email
                         </FormLabel>
                         {senderEmails.length > 0 ? (
                           <SenderEmailSelect
                             senderEmails={senderEmails}
-                            value={
-                              senderEmails.find((se) => se.email_address === field.value)?.id ??
-                              null
-                            }
+                            value={senderEmails.find((se) => se.email_address === field.value)?.id ?? null}
                             onChange={(id) => {
                               const selected = senderEmails.find((se) => se.id === id);
                               field.onChange(selected?.email_address ?? "");
                             }}
-                            placeholder="Choose a mailbox"
+                            placeholder="Select sender email"
                           />
                         ) : (
                           <FormControl>
@@ -598,9 +594,7 @@ export function CreateLeadDialog({
                     name="prospect_cc_email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-[13px] text-muted-foreground">
-                          Prospect CC
-                        </FormLabel>
+                        <FormLabel className="text-xs text-muted-foreground">Prospect CC</FormLabel>
                         <FormControl>
                           <Input placeholder="cc@example.com" {...field} />
                         </FormControl>
@@ -611,14 +605,25 @@ export function CreateLeadDialog({
                 </TabsContent>
               </div>
 
-              <Button
-                type="submit"
-                disabled={form.formState.isSubmitting}
-                className="mt-4 shrink-0"
-              >
-                {form.formState.isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Save lead
-              </Button>
+              {/* Footer */}
+              <div className="flex justify-between gap-2 pt-4 border-t mt-4 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleOpenChange(false)}
+                  disabled={form.formState.isSubmitting}
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={form.formState.isSubmitting} className="flex-1">
+                  {form.formState.isSubmitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    "Create Lead"
+                  )}
+                </Button>
+              </div>
             </Tabs>
           </form>
         </Form>

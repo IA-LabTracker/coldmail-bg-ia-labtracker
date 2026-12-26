@@ -7,7 +7,7 @@ interface LogoProps {
 export function Logo({ className = "" }: LogoProps) {
   return (
     <div className={className}>
-      <span className="text-xl font-light tracking-tight text-foreground">
+      <span className="text-xl font-light tracking-tight text-sidebar-foreground">
         c
         <span className="font-semibold">old</span>
         <span className="font-extralight">m</span>

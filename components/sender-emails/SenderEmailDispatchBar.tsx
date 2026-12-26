@@ -15,9 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2 } from "lucide-react";
+import { Send, Loader2, CheckCircle, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
-import { SelectionBar } from "@/components/shared/SelectionBar";
 import { PlatformIndicator } from "@/components/sender-emails/PlatformIndicator";
 
 interface SenderEmailDispatchBarProps {
@@ -42,11 +41,11 @@ export function SenderEmailDispatchBar({
   onDispatchComplete,
 }: SenderEmailDispatchBarProps) {
   const defaultPlatform =
-    senderEmail.platform && senderEmail.platform !== "none" ? senderEmail.platform : "smartlead";
+    senderEmail.platform && senderEmail.platform !== "none"
+      ? senderEmail.platform
+      : "smartlead";
 
-  const [platform, setPlatform] = useState<SenderEmailPlatform>(
-    defaultPlatform as SenderEmailPlatform,
-  );
+  const [platform, setPlatform] = useState<SenderEmailPlatform>(defaultPlatform as SenderEmailPlatform);
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [scheduleAt, setScheduleAt] = useState("");
   const [loading, setLoading] = useState(false);
@@ -130,7 +129,7 @@ export function SenderEmailDispatchBar({
         .in("id", leadIds);
 
       toast.success(
-        `${uniqueEmails.length} lead${uniqueEmails.length > 1 ? "s" : ""} sent from ${senderEmail.email_address}`,
+        `Dispatched ${uniqueEmails.length} lead${uniqueEmails.length > 1 ? "s" : ""} via ${platform}`,
       );
 
       onClear();
@@ -147,61 +146,83 @@ export function SenderEmailDispatchBar({
   if (selectedEmails.length === 0) return null;
 
   return (
-    <SelectionBar
-      label={`${selectedEmails.length} ${selectedEmails.length === 1 ? "lead" : "leads"} selected`}
-    >
-      <Select value={platform} onValueChange={(v) => setPlatform(v as SenderEmailPlatform)}>
-        <SelectTrigger aria-label="Platform" className="w-auto gap-2">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {PLATFORM_OPTIONS.map((opt) => (
-            <SelectItem key={opt.value} value={opt.value}>
-              <span className="flex items-center gap-2">
-                <PlatformIndicator platform={opt.value} size="md" iconOnly />
-                <span>{opt.label}</span>
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+    <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex items-center gap-2">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+            {selectedEmails.length}
+          </div>
+          <div>
+            <p className="text-sm font-medium text-foreground">
+              {selectedEmails.length} lead{selectedEmails.length > 1 ? "s" : ""} selected
+            </p>
+            <p className="text-xs text-muted-foreground">
+              From: {senderEmail.email_address}
+            </p>
+          </div>
+        </div>
 
-      <label className="flex h-11 cursor-pointer items-center gap-2 px-2 text-sm font-medium lg:h-10">
-        <Switch
-          checked={scheduleEnabled}
-          onCheckedChange={(checked) => {
-            setScheduleEnabled(checked);
-            if (checked && !scheduleAt) {
-              const later = new Date(Date.now() + 10 * 60 * 1000);
-              const local = new Date(later.getTime() - later.getTimezoneOffset() * 60000)
-                .toISOString()
-                .slice(0, 16);
-              setScheduleAt(local);
-            }
-          }}
-          disabled={loading}
-        />
-        Schedule
-      </label>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Platform:</span>
+          <Select value={platform} onValueChange={(v) => setPlatform(v as SenderEmailPlatform)}>
+            <SelectTrigger className="h-8 w-[180px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PLATFORM_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  <span className="flex items-center gap-2">
+                    <PlatformIndicator platform={opt.value} size="md" iconOnly />
+                    <span>{opt.label}</span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-      {scheduleEnabled && (
-        <Input
-          type="datetime-local"
-          aria-label="Date and time"
-          value={scheduleAt}
-          onChange={(e) => setScheduleAt(e.target.value)}
-          disabled={loading}
-          className="w-auto max-sm:w-full"
-        />
-      )}
+        <div className="flex items-center gap-2">
+          <Switch
+            checked={scheduleEnabled}
+            onCheckedChange={(checked) => {
+              setScheduleEnabled(checked);
+              if (checked && !scheduleAt) {
+                const later = new Date(Date.now() + 10 * 60 * 1000);
+                const local = new Date(later.getTime() - later.getTimezoneOffset() * 60000)
+                  .toISOString()
+                  .slice(0, 16);
+                setScheduleAt(local);
+              }
+            }}
+            disabled={loading}
+          />
+          <span className="text-xs font-medium text-foreground">Schedule</span>
+        </div>
 
-      <Button variant="ghost" onClick={onClear} disabled={loading}>
-        Clear
-      </Button>
-      <Button onClick={handleDispatch} disabled={loading} className="max-sm:flex-1">
-        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        Send
-      </Button>
-    </SelectionBar>
+        {scheduleEnabled && (
+          <Input
+            type="datetime-local"
+            value={scheduleAt}
+            onChange={(e) => setScheduleAt(e.target.value)}
+            disabled={loading}
+            className="h-8 w-[200px]"
+          />
+        )}
+
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={onClear} disabled={loading}>
+            Clear
+          </Button>
+          <Button size="sm" onClick={handleDispatch} disabled={loading}>
+            {loading ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="mr-2 h-4 w-4" />
+            )}
+            {loading ? "Dispatching..." : "Dispatch"}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

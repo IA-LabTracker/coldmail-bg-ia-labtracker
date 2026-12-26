@@ -1,7 +1,7 @@
-export function formatDate(date: string | null): string | null {
-  if (!date) return null;
-  return new Date(date).toLocaleDateString("en-US", {
-    day: "numeric",
+export function formatDate(dateStr: string | null) {
+  if (!dateStr) return "\u2014";
+  return new Date(dateStr).toLocaleDateString("pt-BR", {
+    day: "2-digit",
     month: "long",
     year: "numeric",
   });

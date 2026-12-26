@@ -5,17 +5,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  CheckCircle,
-  AlertCircle,
-  LinkIcon,
-  Wifi,
-  WifiOff,
-  RefreshCw,
-  Loader2,
-} from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
+import { ErrorMessage } from "@/components/shared/ErrorMessage";
+import { Panel, Section } from "@/components/shared/Page";
+import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
+import { StatusDot } from "@/components/shared/StatusDot";
+import { Status } from "@/lib/statusTone";
+import { cn } from "@/lib/utils";
 
 interface LinkedInAccount {
   id: string;
@@ -33,58 +30,14 @@ interface ConnectionStepProps {
   onAccountIdChange: (id: string | null) => void;
 }
 
-const STATUS_CONFIG: Record<
-  string,
-  { label: string; icon: React.ReactNode; dotColor: string; textColor: string }
-> = {
-  OK: {
-    label: "Running",
-    icon: <CheckCircle className="h-4 w-4" />,
-    dotColor: "bg-green-500 dark:bg-green-500/70",
-    textColor: "text-green-700 dark:text-green-400",
-  },
-  CONNECTING: {
-    label: "Conectando...",
-    icon: <Loader2 className="h-4 w-4 animate-spin" />,
-    dotColor: "bg-yellow-500",
-    textColor: "text-yellow-700",
-  },
-  STOPPED: {
-    label: "Parado",
-    icon: <WifiOff className="h-4 w-4" />,
-    dotColor: "bg-orange-500",
-    textColor: "text-orange-700",
-  },
-  ERROR: {
-    label: "Erro",
-    icon: <WifiOff className="h-4 w-4" />,
-    dotColor: "bg-red-500",
-    textColor: "text-red-700",
-  },
-  CREDENTIALS: {
-    label: "Credentials",
-    icon: <AlertCircle className="h-4 w-4" />,
-    dotColor: "bg-red-500",
-    textColor: "text-red-700",
-  },
-  PERMISSIONS: {
-    label: "Permissions",
-    icon: <AlertCircle className="h-4 w-4" />,
-    dotColor: "bg-red-500",
-    textColor: "text-red-700",
-  },
+const CONNECTION_STATUS: Record<string, Status> = {
+  OK: { label: "Running", tone: "good" },
+  CONNECTING: { label: "Connecting", tone: "warn" },
+  STOPPED: { label: "Stopped", tone: "idle" },
+  ERROR: { label: "Error", tone: "bad" },
+  CREDENTIALS: { label: "Sign in to LinkedIn again", tone: "bad" },
+  PERMISSIONS: { label: "Missing permissions", tone: "bad" },
 };
-
-function getStatusConfig(status: string) {
-  return (
-    STATUS_CONFIG[status] ?? {
-      label: status,
-      icon: <Wifi className="h-4 w-4" />,
-      dotColor: "bg-gray-400",
-      textColor: "text-gray-600",
-    }
-  );
-}
 
 export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepProps) {
   const { user, isGuest } = useAuth();
@@ -92,6 +45,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
   const [error, setError] = useState("");
   const [accounts, setAccounts] = useState<LinkedInAccount[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
+  const [removeTarget, setRemoveTarget] = useState<LinkedInAccount | null>(null);
 
   const fetchAccounts = useCallback(async () => {
     if (!user) return;
@@ -222,161 +176,107 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
     }
   };
 
-  const isConnected = !!accountId;
   const activeAccounts = accounts.filter((a) => a.is_active);
 
+  const confirmRemove = async () => {
+    if (!removeTarget) return;
+    await handleDisconnect(removeTarget.account_id);
+    setRemoveTarget(null);
+  };
+
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-base">
-            <LinkIcon className="h-5 w-5" />
-            LinkedIn Connection
-          </div>
-          <div className="flex items-center gap-2">
-            <div
-              className={`h-2 w-2 rounded-full ${
-                isConnected ? "bg-green-500 dark:bg-green-500/70" : "bg-gray-300 dark:bg-gray-600"
-              }`}
-            />
-            <span
-              className={`text-xs font-medium ${
-                isConnected
-                  ? "text-green-700 dark:text-green-400"
-                  : "text-gray-400 dark:text-gray-500"
-              }`}
-            >
-              {isConnected ? "Ativo" : "Inativo"}
-            </span>
-          </div>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {error && (
-          <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2">
-            <AlertCircle className="h-4 w-4 shrink-0 text-red-500" />
-            <p className="text-xs text-red-700">{error}</p>
-          </div>
-        )}
+    <Section title="LinkedIn account">
+      {error && <ErrorMessage message={error} />}
 
-        {loadingAccounts ? (
-          <div className="space-y-2 py-2">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <div key={i} className="rounded-lg border border-border p-3">
-                <div className="flex items-center gap-3">
-                  <Skeleton className="h-8 w-8 rounded-full" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-28" />
-                    <Skeleton className="h-3 w-36" />
-                  </div>
+      {loadingAccounts ? (
+        <RowsSkeleton rows={1} />
+      ) : activeAccounts.length === 0 ? (
+        <p className="rounded-2xl bg-card p-5 text-sm text-muted-foreground lg:rounded-none lg:bg-transparent lg:p-0">
+          Connect your LinkedIn account to send LinkedIn campaigns.
+        </p>
+      ) : (
+        <Panel>
+          {activeAccounts.map((account) => {
+            const status = CONNECTION_STATUS[account.status] ?? {
+              label: account.status,
+              tone: "idle" as const,
+            };
+            const isSelected = account.account_id === accountId;
+
+            return (
+              <div key={account.id} className="flex items-center justify-between gap-4 py-3.5">
+                <div className="min-w-0">
+                  <p className="truncate text-base font-semibold lg:text-sm">
+                    {account.display_name || "LinkedIn"}
+                  </p>
+                  <p className="truncate text-[13px] text-muted-foreground">
+                    {account.linkedin_username
+                      ? `@${account.linkedin_username}`
+                      : `ID ${account.account_id.substring(0, 16)}`}
+                  </p>
+                  <StatusDot {...status} />
                 </div>
+                {isSelected ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 text-danger"
+                    disabled={loading}
+                    onClick={() => setRemoveTarget(account)}
+                  >
+                    Remove
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => onAccountIdChange(account.account_id)}
+                  >
+                    Use this one
+                  </Button>
+                )}
               </div>
-            ))}
-          </div>
-        ) : activeAccounts.length > 0 ? (
-          <div className="space-y-2">
-            {activeAccounts.map((account) => {
-              const config = getStatusConfig(account.status);
-              const isSelected = account.account_id === accountId;
+            );
+          })}
+        </Panel>
+      )}
 
-              return (
-                <div
-                  key={account.id}
-                  className={`rounded-lg border p-3 transition-colors ${
-                    isSelected
-                      ? "border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950"
-                      : "border-border bg-card hover:bg-muted"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100">
-                        <LinkIcon className="h-4 w-4 text-blue-600" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-foreground">
-                            {account.display_name || "LinkedIn"}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${config.textColor} bg-opacity-10`}
-                          >
-                            <span className={`h-1.5 w-1.5 rounded-full ${config.dotColor}`} />
-                            {config.label}
-                          </span>
-                        </div>
-                        <p className="text-xs text-gray-500">
-                          {account.linkedin_username
-                            ? `@${account.linkedin_username}`
-                            : `ID: ${account.account_id.substring(0, 16)}...`}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {!isSelected && (
-                        <Button
-                          type="button"
-                          onClick={() => onAccountIdChange(account.account_id)}
-                          variant="outline"
-                          size="sm"
-                          className="text-xs"
-                        >
-                          Usar
-                        </Button>
-                      )}
-                      {isSelected && (
-                        <Button
-                          type="button"
-                          onClick={() => handleDisconnect(account.account_id)}
-                          disabled={loading}
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs text-red-500 hover:bg-red-50 hover:text-red-600"
-                        >
-                          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Remove"}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-gray-500">
-              Conecte sua conta LinkedIn via Unipile para iniciar campanhas
-            </p>
-          </div>
-        )}
-
-        <div className="flex items-center gap-2">
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          onClick={handleConnect}
+          disabled={loading}
+          variant={activeAccounts.length > 0 ? "outline" : "default"}
+          className="max-sm:flex-1"
+        >
+          {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {activeAccounts.length > 0 ? "Connect another account" : "Connect LinkedIn"}
+        </Button>
+        {accounts.length > 0 && (
           <Button
             type="button"
-            onClick={handleConnect}
-            disabled={loading}
-            variant={activeAccounts.length > 0 ? "outline" : "default"}
-            className="flex-1 gap-2"
-            size="sm"
+            onClick={fetchAccounts}
+            variant="ghost"
+            size="icon"
+            aria-label="Check the connection again"
+            disabled={loadingAccounts}
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <LinkIcon className="h-4 w-4" />}
-            {activeAccounts.length > 0 ? "Conectar outra conta" : "Conectar LinkedIn"}
+            <RefreshCw className={cn("h-[18px] w-[18px]", loadingAccounts && "animate-spin")} />
           </Button>
-          {accounts.length > 0 && (
-            <Button
-              type="button"
-              onClick={fetchAccounts}
-              variant="outline"
-              size="sm"
-              className="gap-1"
-              disabled={loadingAccounts}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingAccounts ? "animate-spin" : ""}`} />
-            </Button>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+        )}
+      </div>
+
+      <ConfirmDeleteDialog
+        open={!!removeTarget}
+        onOpenChange={(open) => !open && setRemoveTarget(null)}
+        title={`Remove ${removeTarget?.display_name || "this account"}?`}
+        description="Coldmail loses access to it. You can connect it again later."
+        confirmLabel="Remove"
+        onConfirm={confirmRemove}
+      />
+    </Section>
   );
 }

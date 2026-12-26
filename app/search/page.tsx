@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import axios from "axios";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,12 +11,8 @@ import { useGuest } from "@/hooks/useGuest";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
 import { AppLayout } from "@/components/AppLayout";
-import { SearchPageHeader } from "@/components/search/SearchPageHeader";
-import { SearchHowItWorks } from "@/components/search/SearchHowItWorks";
-import { SearchFormCard } from "@/components/search/SearchFormCard";
-import { SearchStatusBanner } from "@/components/search/SearchStatusBanner";
-
-type SubmitStatus = "idle" | "running" | "completed" | "error";
+import { SearchForm, SearchFormValues, SubmitStatus } from "@/components/search/SearchForm";
+import { Page, PageHeader } from "@/components/shared/Page";
 
 const searchSchema = z.object({
   region: z.string().min(1, "Region is required"),
@@ -23,8 +20,6 @@ const searchSchema = z.object({
   keywords: z.string().min(1, "Keywords are required"),
   campaignName: z.string().min(1, "Campaign name is required"),
 });
-
-type SearchFormValues = z.infer<typeof searchSchema>;
 
 export default function SearchPage() {
   const { user } = useAuth();
@@ -93,7 +88,7 @@ export default function SearchPage() {
       });
 
       setSubmitStatus("completed");
-      setMessage(`Campaign "${values.campaignName}" triggered successfully!`);
+      setMessage(`Search started. New leads will show up in the campaign "${values.campaignName}".`);
 
       setTimeout(() => {
         setSubmitStatus("idle");
@@ -102,23 +97,33 @@ export default function SearchPage() {
       }, 3000);
     } catch (error) {
       setSubmitStatus("error");
-      setMessage(error instanceof Error ? error.message : "Failed to trigger campaign");
+      setMessage(error instanceof Error ? error.message : "The search didn't start. Try again.");
     }
   };
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <SearchPageHeader webhookConfigured={isGuest ? null : webhookConfigured} />
-        <SearchHowItWorks />
-        <SearchFormCard
+      <Page className="max-w-2xl">
+        <PageHeader
+          title="Find leads"
+          description="Describe who you want to reach. The search runs on its own and adds the people it finds to Leads."
+        />
+        {!isGuest && webhookConfigured === false && (
+          <p className="rounded-2xl bg-highlight p-4 text-sm">
+            Searching needs a webhook address.{" "}
+            <Link href="/settings" className="font-semibold text-link hover:underline">
+              Add it in Settings
+            </Link>
+          </p>
+        )}
+        <SearchForm
           form={form}
           onSubmit={onSubmit}
-          isSubmitting={submitStatus === "running"}
+          status={submitStatus}
+          message={message}
           disabled={!isGuest && webhookConfigured !== true}
         />
-        <SearchStatusBanner status={submitStatus} message={message} />
-      </div>
+      </Page>
     </AppLayout>
   );
 }

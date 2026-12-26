@@ -1,62 +1,31 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { DateRange } from "react-day-picker";
-import { Users } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { requireAccount } from "@/lib/guest/store";
 import { Email, SenderEmail } from "@/types";
 import { AppLayout } from "@/components/AppLayout";
-import { EmailDetailModal } from "@/components/dashboard/EmailDetailModal";
-import { EmailFilters } from "@/components/dashboard/EmailFilters";
-import { EmailListTable } from "@/components/shared/EmailListTable";
-import { ErrorMessage } from "@/components/shared/ErrorMessage";
-import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
+import { LeadBrowser } from "@/components/leads/LeadBrowser";
+import { PlatformIndicator } from "@/components/sender-emails/PlatformIndicator";
 import { SenderEmailDispatchBar } from "@/components/sender-emails/SenderEmailDispatchBar";
-import { SenderEmailDetailHeader } from "@/components/sender-emails/SenderEmailDetailHeader";
-import { SenderEmailDetailSkeleton } from "@/components/sender-emails/SenderEmailDetailSkeleton";
-import {
-  computeEmailStats,
-  SenderEmailKPICards,
-} from "@/components/sender-emails/SenderEmailKPICards";
-import { useEmailSelection } from "@/hooks/useEmailSelection";
+import { BackLink } from "@/components/shared/BackLink";
+import { ErrorMessage } from "@/components/shared/ErrorMessage";
+import { MetricStrip } from "@/components/shared/MetricStrip";
+import { Page, PageHeader } from "@/components/shared/Page";
+import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
+import { StatusDot } from "@/components/shared/StatusDot";
 import { useTemplates } from "@/hooks/useTemplates";
+import { computeLeadStats, percent } from "@/lib/leadStats";
 import { resolveTemplateForSender } from "@/lib/resolveTemplate";
+import { senderStatus } from "@/lib/statusTone";
 
-interface Filters {
-  search: string;
-  status: string;
-  classification: string;
-  clientStep: string;
-  dateRange: DateRange | undefined;
-}
-
-function applyEmailFilters(emails: Email[], f: Filters): Email[] {
-  const search = f.search.trim().toLowerCase();
-  const fromMs = f.dateRange?.from?.getTime();
-  const toMs = f.dateRange?.to?.getTime();
-
-  return emails.filter((e) => {
-    if (f.status && e.status !== f.status) return false;
-    if (f.classification && e.lead_classification !== f.classification) return false;
-    if (f.clientStep && e.client_step !== f.clientStep) return false;
-    if (fromMs !== undefined) {
-      const d = e.created_at ? new Date(e.created_at).getTime() : NaN;
-      if (Number.isNaN(d) || d < fromMs) return false;
-      if (toMs !== undefined && d > toMs) return false;
-    }
-    if (search) {
-      const hit =
-        e.company.toLowerCase().includes(search) ||
-        e.email.toLowerCase().includes(search) ||
-        (e.lead_name ?? "").toLowerCase().includes(search) ||
-        (e.lead_category ?? "").toLowerCase().includes(search);
-      if (!hit) return false;
-    }
-    return true;
-  });
+function countSentToday(emails: Email[]): number {
+  const startOfToday = new Date().setHours(0, 0, 0, 0);
+  return emails.filter(
+    ({ date_sent }) => date_sent && new Date(date_sent).getTime() >= startOfToday,
+  ).length;
 }
 
 export default function SenderEmailDetailPage() {
@@ -69,25 +38,6 @@ export default function SenderEmailDetailPage() {
   const [emails, setEmails] = useState<Email[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [classification, setClassification] = useState("");
-  const [clientStep, setClientStep] = useState("");
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
-
-  const [detailEmail, setDetailEmail] = useState<Email | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<Email | null>(null);
-
-  const {
-    selectedIds,
-    selectedEmails,
-    isAllSelected,
-    toggleEmailSelection,
-    toggleSelectAllVisible,
-    clearSelection,
-  } = useEmailSelection(emails);
 
   const fetchData = useCallback(async () => {
     if (!user) return;
@@ -124,134 +74,87 @@ export default function SenderEmailDetailPage() {
     fetchData();
   }, [fetchData]);
 
-  const stats = useMemo(() => computeEmailStats(emails), [emails]);
-
-  const filteredEmails = useMemo(
-    () => applyEmailFilters(emails, { search, status, classification, clientStep, dateRange }),
-    [emails, search, status, classification, clientStep, dateRange],
-  );
-
-  const resolvedTemplate = useMemo(
+  const stats = useMemo(() => computeLeadStats(emails), [emails]);
+  const sentToday = useMemo(() => countSentToday(emails), [emails]);
+  const template = useMemo(
     () => resolveTemplateForSender(senderEmail?.platform, templates),
     [senderEmail?.platform, templates],
   );
 
-  const handleViewDetails = useCallback((email: Email) => {
-    setDetailEmail(email);
-    setDetailOpen(true);
-  }, []);
-
-  const handleDeleteRequest = useCallback((email: Email) => {
-    setDeleteTarget(email);
-  }, []);
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!deleteTarget || !requireAccount()) return;
-    const { id } = deleteTarget;
-    try {
-      await supabase.from("emails").delete().eq("id", id);
-      setEmails((prev) => prev.filter((e) => e.id !== id));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete");
-    } finally {
-      setDeleteTarget(null);
-    }
-  }, [deleteTarget]);
-
-  const handleKpiFilterToggle = useCallback((filterValue: string) => {
-    setStatus((prev) => (prev === filterValue ? "" : filterValue));
-    setClassification("");
-    setClientStep("");
-  }, []);
-
   return (
     <AppLayout>
-      <div className="space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <SenderEmailDetailHeader
-          senderEmail={senderEmail}
-          totalEmails={stats.total}
-          template={resolvedTemplate}
-          dateRange={dateRange}
-          onDateRangeChange={setDateRange}
-        />
+      <Page className="max-w-6xl">
+        <div className="space-y-1">
+          <BackLink href="/sender-emails">Sender emails</BackLink>
+          <PageHeader
+            // Smaller on phones, so that most addresses fit in one line.
+            title={
+              <span className="text-[22px] lg:text-4xl">
+                {senderEmail?.email_address ?? "Mailbox"}
+              </span>
+            }
+            description={
+              senderEmail && (
+                <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                  <StatusDot {...senderStatus(senderEmail.status)} />
+                  <PlatformIndicator platform={senderEmail.platform} />
+                  {senderEmail.display_name && <span>{senderEmail.display_name}</span>}
+                  <Link
+                    href="/templates"
+                    className="relative font-medium text-link after:absolute after:-inset-y-3 after:inset-x-0 after:content-[''] hover:underline"
+                  >
+                    {template ? `Template: ${template.name}` : "Choose a template"}
+                  </Link>
+                </span>
+              )
+            }
+          />
+        </div>
 
         {error && <ErrorMessage message={error} />}
 
-        {loading ? (
-          <SenderEmailDetailSkeleton />
+        {/* A refresh keeps the list, and with it the search and the filters. */}
+        {loading && !senderEmail ? (
+          <RowsSkeleton />
         ) : (
-          <>
-            <SenderEmailKPICards
-              stats={stats}
-              activeFilter={status}
-              onFilterToggle={handleKpiFilterToggle}
-            />
-
-            <EmailFilters
-              search={search}
-              onSearchChange={setSearch}
-              status={status}
-              onStatusChange={setStatus}
-              classification={classification}
-              onClassificationChange={setClassification}
-              clientStep={clientStep}
-              onClientStepChange={setClientStep}
-            />
-
-            {senderEmail && selectedEmails.length > 0 && (
-              <SenderEmailDispatchBar
-                senderEmail={senderEmail}
-                selectedEmails={selectedEmails}
-                onClear={clearSelection}
-                onDispatchComplete={fetchData}
+          senderEmail && (
+            <>
+              <MetricStrip
+                className="grid-cols-3 sm:grid-cols-6"
+                metrics={[
+                  { label: "Leads", value: stats.total },
+                  {
+                    label: "Sent today",
+                    value:
+                      senderEmail.daily_limit > 0
+                        ? `${sentToday} of ${senderEmail.daily_limit}`
+                        : sentToday,
+                  },
+                  { label: "Emailed", value: stats.sent },
+                  { label: "Opened", value: `${percent(stats.opened, stats.sent)}%` },
+                  { label: "Replied", value: `${percent(stats.replied, stats.sent)}%` },
+                  { label: "Bounced", value: `${percent(stats.bounced, stats.sent)}%` },
+                ]}
               />
-            )}
-
-            {stats.total === 0 ? (
-              <div className="rounded-xl border border-dashed border-border py-16 text-center">
-                <Users className="mx-auto h-8 w-8 text-muted-foreground/40" />
-                <p className="mt-3 text-sm text-muted-foreground">
-                  No leads assigned to this sender email yet
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground/60">
-                  Dispatch leads from the Dashboard to assign them here.
-                </p>
-              </div>
-            ) : (
-              <EmailListTable
-                emails={filteredEmails}
-                selectedIds={selectedIds}
-                allVisibleEmails={filteredEmails}
-                isAllSelected={isAllSelected(filteredEmails)}
-                onSelectAll={() => toggleSelectAllVisible(filteredEmails)}
-                onSelectEmail={toggleEmailSelection}
-                onViewDetails={handleViewDetails}
-                onDelete={handleDeleteRequest}
+              <LeadBrowser
+                emails={emails}
+                setEmails={setEmails}
+                onRefresh={fetchData}
+                onError={setError}
+                emptyDescription="Leads show up here once this mailbox emails them."
+                renderSelectionBar={(selected, clear) => (
+                  <SenderEmailDispatchBar
+                    senderEmail={senderEmail}
+                    selectedEmails={selected}
+                    onClear={clear}
+                    onDispatchComplete={fetchData}
+                  />
+                )}
               />
-            )}
-
-            <EmailDetailModal
-              email={detailEmail}
-              open={detailOpen}
-              onOpenChange={setDetailOpen}
-              onUpdate={fetchData}
-            />
-
-            <ConfirmDeleteDialog
-              open={!!deleteTarget}
-              onOpenChange={(open) => !open && setDeleteTarget(null)}
-              title="Delete Record"
-              description={
-                <>
-                  Are you sure you want to delete the record for{" "}
-                  <strong>{deleteTarget?.company}</strong>?
-                </>
-              }
-              onConfirm={handleConfirmDelete}
-            />
-          </>
+            </>
+          )
         )}
-      </div>
+      </Page>
     </AppLayout>
   );
 }

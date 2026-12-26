@@ -4,22 +4,38 @@ import { useEffect } from "react";
 import { driver, DriveStep } from "driver.js";
 import "driver.js/dist/driver.css";
 import { useGuest } from "@/hooks/useGuest";
-import { isDemoOn, setTourOpen, toggleDemo } from "@/lib/guest/store";
-import { NAV_ITEMS } from "@/lib/navigation";
+import { findTourTarget, isDemoOn, setTourOpen, toggleDemo } from "@/lib/guest/store";
+import { MAIN_NAV, NAV_ITEMS } from "@/lib/navigation";
 
-function buildSteps(screen: string): DriveStep[] {
-  const tabs: DriveStep[] = NAV_ITEMS.map(({ href, label, description }) => ({
-    element: `[data-tour="${href}"]`,
-    popover: { title: label, description, side: "right", align: "center" },
+/** Below `lg` the tour follows the tab bar, where these are all under one tab. */
+const MORE_TAB = {
+  href: "/more",
+  label: "More",
+  description:
+    "LinkedIn, schedules, templates and lead search, plus your mailboxes, imports and settings.",
+};
+
+function buildSteps(screen: string, isPhone: boolean): DriveStep[] {
+  const items = isPhone ? [...MAIN_NAV, MORE_TAB] : NAV_ITEMS;
+  const tabs: DriveStep[] = items.map(({ href, label, description }) => ({
+    element: () => findTourTarget(href)!,
+    popover: {
+      title: label,
+      description,
+      side: isPhone ? "top" : "right",
+      align: "center",
+    },
   }));
 
   const canShowDemo = !isDemoOn(screen);
   const demo: DriveStep = {
-    element: '[data-tour="demo"]',
+    element: () => findTourTarget("demo")!,
     popover: {
-      title: "See it filled in",
-      description: "Every tab has this button. It loads made-up data, so nothing real is shown.",
-      side: "bottom",
+      title: canShowDemo ? "See it filled in" : "Made-up data",
+      description: canShowDemo
+        ? "Every screen has this button. It loads made-up data, so nothing real is shown."
+        : "Everything here is made up. Hide it to see the screen as a new account does.",
+      side: isPhone || canShowDemo ? "bottom" : "right",
       align: "end",
       doneBtnText: canShowDemo ? "Show demo data" : "Done",
       onDoneClick: (_element, _step, { driver: tour }) => {
@@ -40,7 +56,8 @@ function buildSteps(screen: string): DriveStep[] {
       },
     },
     ...tabs,
-    demo,
+    // Pricing and More have no demo button.
+    ...(findTourTarget("demo") ? [demo] : []),
   ];
 }
 
@@ -51,9 +68,10 @@ export function GuestTour() {
   useEffect(() => {
     if (!tourOpen) return;
     let unmounted = false;
+    const isPhone = !window.matchMedia("(min-width: 1024px)").matches;
 
     const tour = driver({
-      steps: buildSteps(screen),
+      steps: buildSteps(screen, isPhone),
       popoverClass: "guest-tour",
       showProgress: true,
       progressText: "{{current}} of {{total}}",
@@ -62,15 +80,15 @@ export function GuestTour() {
       doneBtnText: "Done",
       overlayOpacity: 0.6,
       stagePadding: 0,
-      stageRadius: 6,
+      stageRadius: 10,
       disableActiveInteraction: true,
-      // Pricing has no demo button, so the last step is left out there.
-      skipMissingElement: true,
+      // The bubble moves between steps, so a second tap on "Next" may land beside it.
+      overlayClickBehavior: isPhone ? "none" : "close",
       animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       onDestroyed: () => {
         if (unmounted) return;
         setTourOpen(false);
-        document.querySelector<HTMLElement>('[data-tour="replay"]')?.focus();
+        findTourTarget("replay")?.focus();
       },
     });
     tour.drive();

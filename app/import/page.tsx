@@ -1,46 +1,31 @@
 "use client";
 
 import { useState, useCallback, useMemo, useEffect } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGuest } from "@/hooks/useGuest";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
 import { ImportRow, ImportValidation, ImportStatus } from "@/types";
 import { AppLayout } from "@/components/AppLayout";
-import { ImportPageHeader } from "@/components/import/ImportPageHeader";
-import { ImportStepper } from "@/components/import/ImportStepper";
-import { ImportStepUpload } from "@/components/import/ImportStepUpload";
-import { ImportStepReview } from "@/components/import/ImportStepReview";
-import { ImportStepConfirm } from "@/components/import/ImportStepConfirm";
+import { CampaignAssignBar } from "@/components/import/CampaignAssignBar";
 import { ImportNavigation } from "@/components/import/ImportNavigation";
+import { ImportStepReview } from "@/components/import/ImportStepReview";
+import { ImportStepSave } from "@/components/import/ImportStepSave";
+import { ImportStepUpload } from "@/components/import/ImportStepUpload";
+import { ImportStepper } from "@/components/import/ImportStepper";
+import { ImportField } from "@/components/import/importFields";
 import { ErrorMessage } from "@/components/shared/ErrorMessage";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Page, PageHeader } from "@/components/shared/Page";
+import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
 import { parseImportFile } from "@/lib/importParser";
 import { toast } from "sonner";
 
 const BATCH_SIZE = 100;
 
-const slideVariants = {
-  enter: (direction: number) => ({
-    x: direction > 0 ? 80 : -80,
-    opacity: 0,
-  }),
-  center: {
-    x: 0,
-    opacity: 1,
-  },
-  exit: (direction: number) => ({
-    x: direction > 0 ? -80 : 80,
-    opacity: 0,
-  }),
-};
-
 export default function ImportPage() {
   const { user } = useAuth();
   const { isDemo } = useGuest();
   const [step, setStep] = useState(0);
-  const [direction, setDirection] = useState(1);
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [validations, setValidations] = useState<ImportValidation[]>([]);
@@ -78,11 +63,6 @@ export default function ImportPage() {
     return Array.from(all).sort((a, b) => a.localeCompare(b));
   }, [dbCampaigns, rows]);
 
-  const warningCount = useMemo(
-    () => validations.filter((v) => v.severity === "warning").length,
-    [validations],
-  );
-
   const rowsWithoutCampaign = useMemo(
     () => rows.filter((r) => !r.campaign_name?.trim()).length,
     [rows],
@@ -100,14 +80,14 @@ export default function ImportPage() {
       setValidations(result.validations);
       setTotalRawRows(result.totalRawRows);
       setFilteredOutRows(result.filteredOutRows);
-      setStatus("preview");
 
       if (result.rows.length === 0) {
-        setError(
-          "No valid rows found after filtering. Check that 'Company Name' column is filled.",
-        );
+        setError("No rows to import. Check that the Company Name column is filled in.");
         setStatus("idle");
+        return;
       }
+      setStatus("preview");
+      setStep(1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to parse file");
       setStatus("idle");
@@ -118,10 +98,8 @@ export default function ImportPage() {
   useEffect(() => {
     if (!isDemo) return;
     let cancelled = false;
-    import("@/lib/guest/demoData").then(async ({ buildDemoImportFile }) => {
-      if (cancelled) return;
-      await handleFileSelected(buildDemoImportFile());
-      if (!cancelled) setStep(1);
+    import("@/lib/guest/demoData").then(({ buildDemoImportFile }) => {
+      if (!cancelled) handleFileSelected(buildDemoImportFile());
     });
     return () => {
       cancelled = true;
@@ -139,10 +117,9 @@ export default function ImportPage() {
     setError("");
     setSelectedRows(new Set());
     setStep(0);
-    setDirection(-1);
   }, []);
 
-  const handleRowUpdate = useCallback((rowIndex: number, field: keyof ImportRow, value: string) => {
+  const handleRowUpdate = useCallback((rowIndex: number, field: ImportField, value: string) => {
     setRows((prev) => {
       const updated = [...prev];
       updated[rowIndex] = { ...updated[rowIndex], [field]: value };
@@ -163,16 +140,17 @@ export default function ImportPage() {
     });
   }, []);
 
-  const handleSelectAll = useCallback(() => {
+  const handleSelectAll = useCallback((rowIndexes: number[]) => {
     setSelectedRows((prev) => {
-      if (prev.size === rows.length) {
-        return new Set();
+      const next = new Set(prev);
+      const areAllSelected = rowIndexes.every((index) => prev.has(index));
+      for (const index of rowIndexes) {
+        if (areAllSelected) next.delete(index);
+        else next.add(index);
       }
-      const all = new Set<number>();
-      rows.forEach((_, i) => all.add(i));
-      return all;
+      return next;
     });
-  }, [rows]);
+  }, []);
 
   const handleCampaignAssign = useCallback(
     (campaignName: string) => {
@@ -184,7 +162,7 @@ export default function ImportPage() {
         });
         return updated;
       });
-      toast.success(`Campaign "${campaignName}" assigned to ${selectedRows.size} leads`);
+      toast.success(`Campaign "${campaignName}" assigned to ${selectedRows.size} lead${selectedRows.size === 1 ? "" : "s"}`);
       setSelectedRows(new Set());
     },
     [selectedRows],
@@ -253,153 +231,82 @@ export default function ImportPage() {
     }
   }, [user, rows, defaultCampaign, rowsWithoutCampaign]);
 
-  const goNext = useCallback(() => {
-    setDirection(1);
-    setStep((s) => Math.min(s + 1, 2));
-  }, []);
-
-  const goBack = useCallback(() => {
-    setDirection(-1);
-    setStep((s) => Math.max(s - 1, 0));
-  }, []);
-
-  const canGoNext =
-    (step === 0 && rows.length > 0 && status === "preview") ||
-    (step === 1 && rows.length > 0);
+  const goTo = (next: number) => {
+    setSelectedRows(new Set());
+    setStep(next);
+  };
 
   return (
     <AppLayout>
-      <div className="flex h-full flex-col">
-        <div className="mx-auto w-full max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35 }}
-          >
-            <ImportPageHeader />
-          </motion.div>
+      <Page className="max-lg:pb-0">
+        <PageHeader title="Import leads" />
+        <ImportStepper currentStep={step} />
+        {error && <ErrorMessage message={error} />}
 
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.1 }}
-            className="mt-6"
-          >
-            <ImportStepper currentStep={step} />
-          </motion.div>
+        {status === "parsing" ? (
+          <RowsSkeleton />
+        ) : (
+          <>
+            {step === 0 && (
+              <ImportStepUpload
+                file={file}
+                onFileSelected={handleFileSelected}
+                onError={setError}
+                onClear={handleClear}
+              />
+            )}
+            {step === 1 && (
+              <ImportStepReview
+                rows={rows}
+                validations={validations}
+                totalRawRows={totalRawRows}
+                filteredOutRows={filteredOutRows}
+                defaultCampaign={defaultCampaign}
+                onDefaultCampaignChange={setDefaultCampaign}
+                selectedRows={selectedRows}
+                onSelectRow={handleSelectRow}
+                onSelectAll={handleSelectAll}
+                onClearSelection={handleClearSelection}
+                onRowUpdate={handleRowUpdate}
+              />
+            )}
+            {step === 2 && (
+              <ImportStepSave
+                status={status}
+                totalRows={rows.length}
+                importedRows={importedCount}
+                problemCount={validations.length}
+                defaultCampaign={defaultCampaign}
+                rowsWithoutCampaign={rowsWithoutCampaign}
+              />
+            )}
+          </>
+        )}
 
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mt-4"
-            >
-              <ErrorMessage message={error} />
-            </motion.div>
-          )}
-        </div>
-
-        <div className="relative mx-auto flex w-full max-w-7xl flex-1 overflow-hidden px-4 py-6 sm:px-6 lg:px-8">
-          {status === "parsing" ? (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex flex-1 flex-col items-center justify-center gap-6 max-w-2xl mx-auto w-full"
-            >
-              <div className="w-full space-y-4">
-                <div className="flex items-center gap-3 mb-2">
-                  <Skeleton className="h-5 w-5 rounded" />
-                  <Skeleton className="h-4 w-32" />
-                </div>
-                <Skeleton className="h-2 w-full rounded-full" />
-                <div className="rounded-lg border border-border bg-card p-4 space-y-3">
-                  <div className="flex items-center gap-3">
-                    <Skeleton className="h-4 w-4" />
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-4 flex-1" />
-                  </div>
-                  {Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <Skeleton className="h-4 w-4" />
-                      <Skeleton className="h-3 w-20" />
-                      <Skeleton className="h-3 w-32" />
-                      <Skeleton className="h-3 w-16" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <p className="text-sm text-muted-foreground animate-pulse">Processing file...</p>
-            </motion.div>
-          ) : (
-            <AnimatePresence mode="wait" custom={direction}>
-              <motion.div
-                key={step}
-                custom={direction}
-                variants={slideVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: 0.3, ease: "easeInOut" }}
-                className="flex w-full flex-1 flex-col"
-              >
-                {step === 0 && (
-                  <ImportStepUpload
-                    onFileSelected={handleFileSelected}
-                    onClear={handleClear}
-                    currentFile={file}
-                    isProcessing={status === ("parsing" as ImportStatus)}
-                    defaultCampaign={defaultCampaign}
-                    onDefaultCampaignChange={setDefaultCampaign}
-                  />
-                )}
-
-                {step === 1 && (
-                  <ImportStepReview
-                    rows={rows}
-                    validations={validations}
-                    totalRawRows={totalRawRows}
-                    filteredOutRows={filteredOutRows}
-                    warningCount={warningCount}
-                    rowsWithoutCampaign={rowsWithoutCampaign}
-                    defaultCampaign={defaultCampaign}
-                    selectedRows={selectedRows}
-                    campaignSuggestions={campaignSuggestions}
-                    onRowUpdate={handleRowUpdate}
-                    onSelectRow={handleSelectRow}
-                    onSelectAll={handleSelectAll}
-                    onCampaignAssign={handleCampaignAssign}
-                    onClearSelection={handleClearSelection}
-                  />
-                )}
-
-                {step === 2 && (
-                  <ImportStepConfirm
-                    status={status}
-                    totalRows={rows.length}
-                    importedRows={importedCount}
-                    warningCount={warningCount}
-                    defaultCampaign={defaultCampaign}
-                    rowsWithoutCampaign={rowsWithoutCampaign}
-                  />
-                )}
-              </motion.div>
-            </AnimatePresence>
-          )}
-        </div>
-
-        <div className="mx-auto w-full max-w-7xl">
-          <ImportNavigation
-            currentStep={step}
-            totalRows={rows.length}
-            status={status}
-            canGoNext={canGoNext}
-            onBack={goBack}
-            onNext={goNext}
-            onImport={handleImport}
-            onReset={handleClear}
-          />
-        </div>
-      </div>
+        {/* On phones it stays above the tab bar, whatever the length of the list. */}
+        {rows.length > 0 && (
+          <div className="sticky bottom-0 z-20 -mx-5 bg-background px-5 py-3 lg:mx-0 lg:bg-card lg:px-0">
+            {selectedRows.size > 0 ? (
+              <CampaignAssignBar
+                selectedCount={selectedRows.size}
+                campaignSuggestions={campaignSuggestions}
+                onAssign={handleCampaignAssign}
+                onClearSelection={handleClearSelection}
+              />
+            ) : (
+              <ImportNavigation
+                currentStep={step}
+                totalRows={rows.length}
+                status={status}
+                onBack={() => goTo(step - 1)}
+                onNext={() => goTo(step + 1)}
+                onImport={handleImport}
+                onReset={handleClear}
+              />
+            )}
+          </div>
+        )}
+      </Page>
     </AppLayout>
   );
 }

@@ -59,7 +59,7 @@ export function SenderEmailSelect({
       }}
       disabled={disabled}
     >
-      <SelectTrigger className="w-full">
+      <SelectTrigger className="w-full [&>svg]:shrink-0">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -87,16 +87,14 @@ export function SenderEmailSelect({
                 → {PLATFORM_LABELS[se.platform] ?? se.platform}
               </span>
             )}
-            {se.is_default && (
-              <span className="ml-1.5 text-muted-foreground/60">(default)</span>
-            )}
+            {se.is_default && <span className="ml-1.5 text-muted-foreground">(default)</span>}
           </SelectItem>
         ))}
         {activeEmails.length === 0 && (
           <div className="px-2 py-4 text-center text-sm text-muted-foreground">
             No active sender emails.
             <br />
-            Add one in Sender Emails page.
+            Add one in Sender emails.
           </div>
         )}
       </SelectContent>

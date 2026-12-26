@@ -52,7 +52,9 @@ export function ChatMessageList({
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "instant" });
+    // `scrollIntoView` would also scroll the dialog around the conversation.
+    const viewport = bottomRef.current?.closest("[data-radix-scroll-area-viewport]");
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
   }, [messages]);
 
   if (messages.length === 0) {

@@ -84,15 +84,13 @@ export function RenameCampaignDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Rename campaign</DialogTitle>
-          <DialogDescription>
-            All leads in this campaign will be updated to the new name.
-          </DialogDescription>
+          <DialogDescription>Every lead in it moves to the new name.</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2 py-2">
+        <div className="space-y-2">
           <Label htmlFor="campaign-name">Name</Label>
           <Input
             id="campaign-name"
@@ -113,7 +111,8 @@ export function RenameCampaignDialog({
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={!canSave}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Rename
           </Button>
         </DialogFooter>
       </DialogContent>

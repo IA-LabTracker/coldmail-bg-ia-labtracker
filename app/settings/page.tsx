@@ -1,90 +1,67 @@
 "use client";
 
+import { Check, Loader2 } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
+import { ConnectionStep } from "@/components/linkedin/ConnectionStep";
+import { WebhooksSection } from "@/components/settings/WebhooksSection";
+import { ErrorMessage } from "@/components/shared/ErrorMessage";
+import { Page, PageHeader } from "@/components/shared/Page";
+import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
-import { ConnectionStep } from "@/components/linkedin/ConnectionStep";
-import { Skeleton } from "@/components/ui/skeleton";
-import { SectionHeader } from "@/components/settings/SectionHeader";
-import { FeedbackAlert } from "@/components/settings/FeedbackAlert";
-import { WebhooksSection } from "@/components/settings/WebhooksSection";
 import { useSettings } from "@/hooks/useSettings";
-import { Loader2 } from "lucide-react";
 
 export default function SettingsPage() {
   const { loading, feedback, form, linkedinAccountId, setLinkedinAccountId, onSubmit } =
     useSettings();
-
-  const webhookUrl = form.watch("webhookUrl");
-  const linkedinWebhookUrl = form.watch("linkedinWebhookUrl");
-
-  if (loading) {
-    return (
-      <AppLayout>
-        <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8 space-y-10">
-          {/* Header */}
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-7 w-32" />
-            <Skeleton className="h-9 w-16 rounded-md" />
-          </div>
-
-          {/* Webhooks section */}
-          <div className="space-y-4">
-            <Skeleton className="h-5 w-24" />
-            <div className="space-y-3">
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-10 w-full rounded-md" />
-              </div>
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-10 w-full rounded-md" />
-              </div>
-            </div>
-          </div>
-
-          {/* LinkedIn section */}
-          <div className="space-y-4">
-            <Skeleton className="h-5 w-36" />
-            <Skeleton className="h-24 w-full rounded-xl" />
-          </div>
-        </div>
-      </AppLayout>
-    );
-  }
+  const isSaving = form.formState.isSubmitting;
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-foreground">Settings</h1>
-          <Button type="submit" form="settings-form" disabled={form.formState.isSubmitting} size="sm">
-            {form.formState.isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
-          </Button>
-        </div>
+      <Page className="max-w-2xl">
+        <PageHeader
+          title="Settings"
+          actions={
+            <>
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
+              >
+                {feedback?.type === "success" && (
+                  <>
+                    <Check className="h-4 w-4 text-good" />
+                    Saved
+                  </>
+                )}
+              </span>
+              <Button type="submit" form="settings-form" disabled={loading || isSaving}>
+                {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Save
+              </Button>
+            </>
+          }
+        />
 
-        {feedback && <FeedbackAlert feedback={feedback} />}
+        {feedback?.type === "error" && <ErrorMessage message={feedback.text} />}
 
-        <Form {...form}>
-          <form id="settings-form" onSubmit={form.handleSubmit(onSubmit)} className="mt-8 space-y-10">
-            <WebhooksSection
-              control={form.control}
-              webhookUrl={webhookUrl}
-              linkedinWebhookUrl={linkedinWebhookUrl}
-            />
-
-            <section>
-              <SectionHeader title="LinkedIn Account" />
-              <div className="mt-4">
-                <ConnectionStep
-                  accountId={linkedinAccountId}
-                  onAccountIdChange={setLinkedinAccountId}
-                />
-              </div>
-            </section>
-          </form>
-        </Form>
-      </div>
+        {loading ? (
+          <RowsSkeleton rows={3} />
+        ) : (
+          <Form {...form}>
+            <form
+              id="settings-form"
+              onSubmit={form.handleSubmit(onSubmit)}
+              className="space-y-8 lg:space-y-12"
+            >
+              <WebhooksSection control={form.control} />
+              <ConnectionStep
+                accountId={linkedinAccountId}
+                onAccountIdChange={setLinkedinAccountId}
+              />
+            </form>
+          </Form>
+        )}
+      </Page>
     </AppLayout>
   );
 }

@@ -1,281 +1,202 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
-import { Inbox as InboxIcon, Archive } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/lib/supabase";
-import { requireAccount } from "@/lib/guest/store";
-import { Email, ReplyAction } from "@/types";
-import {
-  INTENT_LABELS,
-  INTENT_ORDER,
-  ReplyIntent,
-  classifyReply,
-} from "@/lib/replyClassifier";
+import { Suspense, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Inbox as InboxIcon } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { InboxRow } from "@/components/inbox/InboxRow";
 import { EmailDetailModal } from "@/components/dashboard/EmailDetailModal";
-import { useSenderEmails } from "@/hooks/useSenderEmails";
+import { Conversation } from "@/components/inbox/Conversation";
+import { ReplyList } from "@/components/inbox/ReplyList";
+import { EmptyTable } from "@/components/shared/EmptyTable";
 import { ErrorMessage } from "@/components/shared/ErrorMessage";
+import { FilterChips } from "@/components/shared/FilterChips";
+import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useIsDesktop } from "@/hooks/useIsDesktop";
+import { useReplies } from "@/hooks/useReplies";
+import { useSenderEmails } from "@/hooks/useSenderEmails";
+import { INTENT_LABELS, INTENT_ORDER, ReplyIntent } from "@/lib/replyClassifier";
+import { Email } from "@/types";
 
-type IntentFilter = "all" | ReplyIntent;
+type InboxFilter = "all" | "archived" | ReplyIntent;
 
-const FILTER_TABS: { key: IntentFilter; label: string }[] = [
-  { key: "all", label: "All" },
-  ...INTENT_ORDER.map((intent) => ({ key: intent, label: INTENT_LABELS[intent] })),
+const FILTERS: { value: InboxFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  ...INTENT_ORDER.map((intent) => ({ value: intent, label: INTENT_LABELS[intent] })),
+  { value: "archived", label: "Archived" },
 ];
 
+function isFilter(value: string | null): value is InboxFilter {
+  return FILTERS.some((filter) => filter.value === value);
+}
+
 export default function InboxPage() {
-  const { user } = useAuth();
+  return (
+    <Suspense>
+      <Inbox />
+    </Suspense>
+  );
+}
+
+/**
+ * The open conversation and the filter are in the address (`?reply=<id>&show=<filter>`), so
+ * the phone's back button closes a conversation and Home can link to one.
+ */
+function Inbox() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const isDesktop = useIsDesktop();
   const { senderEmails } = useSenderEmails();
+  const { replies, loading, error, refetch, setArchived, markDeal } = useReplies();
+  const [lead, setLead] = useState<Email | null>(null);
+  const [leadOpen, setLeadOpen] = useState(false);
 
-  const [emails, setEmails] = useState<Email[]>([]);
-  const [actionsByEmail, setActionsByEmail] = useState<Map<string, ReplyAction>>(new Map());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [intentFilter, setIntentFilter] = useState<IntentFilter>("all");
-  const [showArchived, setShowArchived] = useState(false);
-  const [detailEmail, setDetailEmail] = useState<Email | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
+  const show = params.get("show");
+  const filter = isFilter(show) ? show : "all";
 
-  const fetchInbox = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError("");
-    try {
-      const [emailsRes, actionsRes] = await Promise.all([
-        supabase
-          .from("emails")
-          .select("*")
-          .eq("user_id", user.id)
-          .eq("status", "replied")
-          .not("reply_we_got", "is", null)
-          .order("updated_at", { ascending: false }),
-        supabase.from("reply_actions").select("*").eq("user_id", user.id),
-      ]);
-      if (emailsRes.error) throw emailsRes.error;
-      if (actionsRes.error) throw actionsRes.error;
-      setEmails((emailsRes.data as Email[]) || []);
-      const map = new Map<string, ReplyAction>();
-      for (const a of (actionsRes.data as ReplyAction[]) || []) map.set(a.email_id, a);
-      setActionsByEmail(map);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load inbox");
-    } finally {
-      setLoading(false);
+  const counts = useMemo(() => {
+    const result: Partial<Record<InboxFilter, number>> = {};
+    for (const { intent, isArchived } of replies) {
+      const keys: InboxFilter[] = isArchived ? ["archived"] : ["all", intent];
+      for (const key of keys) result[key] = (result[key] ?? 0) + 1;
     }
-  }, [user]);
+    return result;
+  }, [replies]);
 
-  useEffect(() => {
-    fetchInbox();
-  }, [fetchInbox]);
+  const visible = useMemo(
+    () =>
+      replies.filter(({ intent, isArchived }) => {
+        if (filter === "archived") return isArchived;
+        return !isArchived && (filter === "all" || intent === filter);
+      }),
+    [replies, filter],
+  );
 
-  // Single-pass: per-email derived intent + bucket counts.
-  const { rows, counts } = useMemo(() => {
-    const bucketsByIntent: Record<IntentFilter, number> = {
-      all: 0,
-      positive: 0,
-      objection: 0,
-      negative: 0,
-      ooo: 0,
-      unsubscribe: 0,
-      other: 0,
-    };
-    type Row = { email: Email; intent: ReplyIntent; archived: boolean };
-    const rowsList: Row[] = [];
-    for (const e of emails) {
-      const action = actionsByEmail.get(e.id);
-      const intent: ReplyIntent =
-        (action?.intent_override as ReplyIntent | undefined) ?? classifyReply(e.reply_we_got);
-      const archived = action?.is_archived ?? false;
-      // Always count for "all" (regardless of archive). Per-intent count only
-      // for non-archived rows so the filter chips reflect the active inbox.
-      bucketsByIntent.all += 1;
-      if (!archived) bucketsByIntent[intent] += 1;
-      rowsList.push({ email: e, intent, archived });
+  const chosen = visible.find((reply) => reply.email.id === params.get("reply"));
+  // Beside the list there is always room for a conversation, so the first one is open.
+  const selected = chosen ?? (isDesktop ? visible[0] : undefined);
+
+  const hrefFor = (nextFilter: InboxFilter, replyId?: string) => {
+    const query = new URLSearchParams();
+    if (nextFilter !== "all") query.set("show", nextFilter);
+    if (replyId) query.set("reply", replyId);
+    return query.size > 0 ? `/inbox?${query}` : "/inbox";
+  };
+
+  // Whether going back in history closes the conversation, or leaves the inbox.
+  const openedFromList = useRef(false);
+
+  const openReply = (id: string) => {
+    const href = hrefFor(filter, id);
+    if (isDesktop) {
+      router.replace(href, { scroll: false });
+      return;
     }
-    return { rows: rowsList, counts: bucketsByIntent };
-  }, [emails, actionsByEmail]);
+    openedFromList.current = true;
+    router.push(href, { scroll: false });
+  };
+  const closeReply = () => {
+    if (openedFromList.current) router.back();
+    else router.replace(hrefFor(filter), { scroll: false });
+    openedFromList.current = false;
+  };
 
-  const visibleRows = useMemo(() => {
-    return rows.filter((r) => {
-      if (showArchived !== r.archived) return false;
-      if (intentFilter === "all") return true;
-      return r.intent === intentFilter;
-    });
-  }, [rows, intentFilter, showArchived]);
+  const handleSetArchived = async (email: Email, archived: boolean) => {
+    if (await setArchived(email, archived)) closeReply();
+  };
 
-  const archivedCount = useMemo(() => rows.filter((r) => r.archived).length, [rows]);
+  // Kept while the phone's conversation slides away, or it would do so empty.
+  const lastShown = useRef(selected);
+  if (selected) lastShown.current = selected;
+  const shown = isDesktop ? selected : lastShown.current;
 
-  const upsertReplyAction = useCallback(
-    async (emailId: string, patch: Partial<ReplyAction>) => {
-      if (!user) return null;
-      const existing = actionsByEmail.get(emailId);
-      const payload = {
-        email_id: emailId,
-        user_id: user.id,
-        intent_override: existing?.intent_override ?? null,
-        is_archived: existing?.is_archived ?? false,
-        archived_at: existing?.archived_at ?? null,
-        ...patch,
-      };
-      const { data, error: upsertError } = await supabase
-        .from("reply_actions")
-        .upsert(payload, { onConflict: "email_id" })
-        .select()
-        .single();
-      if (upsertError) {
-        toast.error(upsertError.message);
-        return null;
-      }
-      setActionsByEmail((prev) => {
-        const next = new Map(prev);
-        next.set(emailId, data as ReplyAction);
-        return next;
-      });
-      return data as ReplyAction;
-    },
-    [user, actionsByEmail],
+  const conversation = shown && (
+    <Conversation
+      key={shown.email.id}
+      reply={shown}
+      onBack={isDesktop ? undefined : closeReply}
+      onOpenLead={(email) => {
+        setLead(email);
+        setLeadOpen(true);
+      }}
+      onSetArchived={handleSetArchived}
+      onMarkDeal={markDeal}
+    />
   );
-
-  const handleSetArchived = useCallback(
-    async (email: Email, archived: boolean) => {
-      if (!requireAccount()) return;
-      await upsertReplyAction(email.id, {
-        is_archived: archived,
-        archived_at: archived ? new Date().toISOString() : null,
-      });
-      toast.success(archived ? "Reply archived" : "Reply restored");
-    },
-    [upsertReplyAction],
-  );
-
-  const handleMarkDeal = useCallback(
-    async (email: Email, status: "won" | "lost") => {
-      if (!requireAccount()) return;
-      const optimistic = emails.map((e) =>
-        e.id === email.id
-          ? { ...e, deal_status: status, deal_closed_at: new Date().toISOString() }
-          : e,
-      );
-      setEmails(optimistic);
-
-      const previous = emails;
-      const { error: updateError } = await supabase
-        .from("emails")
-        .update({
-          deal_status: status,
-          deal_closed_at: new Date().toISOString(),
-        })
-        .eq("id", email.id);
-      if (updateError) {
-        // rollback to the snapshot taken before the optimistic write
-        setEmails(previous);
-        toast.error(updateError.message);
-        return;
-      }
-      toast.success(status === "won" ? "Deal closed as won" : "Deal closed as lost");
-    },
-    [emails],
-  );
-
-  const handleOpenDetail = useCallback((email: Email) => {
-    setDetailEmail(email);
-    setDetailOpen(true);
-  }, []);
 
   return (
     <AppLayout>
-      <div className="space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
-              <InboxIcon className="h-6 w-6" />
-              Inbox
-            </h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Triage replies from your campaigns. Replies are auto-classified by intent.
-            </p>
-          </div>
-          <Button
-            variant={showArchived ? "default" : "outline"}
-            size="sm"
-            onClick={() => setShowArchived((v) => !v)}
-          >
-            <Archive className="mr-1.5 h-3.5 w-3.5" />
-            Archived ({archivedCount})
-          </Button>
-        </div>
+      <div className="lg:grid lg:h-full lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+        <section
+          aria-label="Replies"
+          className="space-y-4 px-5 pb-10 pt-2 lg:overflow-y-auto lg:border-r lg:border-border lg:px-0 lg:pb-0 lg:pt-7"
+        >
+          <h1 className="text-[2rem] font-bold leading-tight tracking-[-0.03em] lg:px-6 lg:text-[1.75rem]">
+            Inbox
+          </h1>
+          <FilterChips
+            label="Kind of reply"
+            className="lg:px-6"
+            options={FILTERS.filter(
+              ({ value }) => value === "all" || value === filter || counts[value],
+            ).map((option) => ({ ...option, count: counts[option.value] ?? 0 }))}
+            value={filter}
+            onChange={(next) => router.replace(hrefFor(next), { scroll: false })}
+          />
 
-        {error && <ErrorMessage message={error} />}
+          {error && (
+            <div className="lg:px-6">
+              <ErrorMessage message={error} />
+            </div>
+          )}
 
-        {/* Filter chips by intent */}
-        <div className="flex flex-wrap gap-2">
-          {FILTER_TABS.map((tab) => {
-            const isActive = intentFilter === tab.key;
-            const count = counts[tab.key];
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setIntentFilter(tab.key)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                  isActive
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-border bg-card text-muted-foreground hover:border-foreground/40 hover:text-foreground"
-                }`}
-              >
-                {tab.label}{" "}
-                <span className={isActive ? "opacity-60" : "opacity-40"}>· {count}</span>
-              </button>
-            );
-          })}
-        </div>
+          {loading ? (
+            <div className="lg:px-6">
+              <RowsSkeleton />
+            </div>
+          ) : visible.length === 0 ? (
+            <EmptyTable
+              icon={InboxIcon}
+              title={filter === "all" ? "No replies yet" : "Nothing here"}
+              description={
+                filter === "all"
+                  ? "When a lead answers a campaign, the reply shows up here."
+                  : "Pick another kind of reply above."
+              }
+            />
+          ) : (
+            <ReplyList
+              replies={visible}
+              selectedId={selected?.email.id}
+              onSelect={openReply}
+            />
+          )}
+        </section>
 
-        {loading ? (
-          <div className="space-y-3">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-32 w-full rounded-lg" />
-            ))}
-          </div>
-        ) : visibleRows.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border py-20 text-center">
-            <InboxIcon className="mx-auto h-8 w-8 text-muted-foreground/40" />
-            <p className="mt-3 text-sm text-muted-foreground">
-              {showArchived
-                ? "No archived replies."
-                : intentFilter === "all"
-                  ? "No replies yet. They will appear here as soon as leads respond to your campaigns."
-                  : `No replies classified as "${INTENT_LABELS[intentFilter as ReplyIntent]}".`}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {visibleRows.map(({ email, archived }) => (
-              <InboxRow
-                key={email.id}
-                email={email}
-                intentOverride={
-                  (actionsByEmail.get(email.id)?.intent_override as ReplyIntent | null) ?? null
-                }
-                isArchived={archived}
-                onOpenDetail={handleOpenDetail}
-                onSetArchived={handleSetArchived}
-                onMarkDeal={handleMarkDeal}
-              />
-            ))}
-          </div>
-        )}
+        <section aria-label="Conversation" className="hidden min-w-0 lg:block lg:overflow-y-auto">
+          {isDesktop && !loading && conversation}
+        </section>
       </div>
 
+      {!isDesktop && (
+        <Sheet open={!!selected} onOpenChange={(open) => !open && closeReply()}>
+          <SheetContent
+            side="right"
+            aria-describedby={undefined}
+            className="w-full max-w-none bg-background p-0 sm:max-w-none [&>button]:hidden"
+          >
+            <SheetTitle className="sr-only">Conversation</SheetTitle>
+            {conversation}
+          </SheetContent>
+        </Sheet>
+      )}
+
       <EmailDetailModal
-        email={detailEmail}
+        email={lead}
         senderEmails={senderEmails}
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        onUpdate={fetchInbox}
+        open={leadOpen}
+        onOpenChange={setLeadOpen}
+        onUpdate={refetch}
       />
     </AppLayout>
   );

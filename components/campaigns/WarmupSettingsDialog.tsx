@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { SenderWarmup } from "@/types";
 import {
   Dialog,
@@ -37,44 +37,55 @@ const DEFAULTS: Required<WarmupSettingsInput> = {
   bounce_window_hours: 24,
 };
 
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="border-t border-border pt-5 first:border-t-0 first:pt-0">
-      <div className="mb-3">
-        <h4 className="text-sm font-medium text-foreground">{title}</h4>
-        {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
-      </div>
-      <div className="space-y-3">{children}</div>
-    </section>
-  );
-}
-
-function InlineToggle({
+function ToggleRow({
+  id,
   label,
   description,
   checked,
   onCheckedChange,
 }: {
+  id: string;
   label: string;
   description: string;
   checked: boolean;
-  onCheckedChange: (v: boolean) => void;
+  onCheckedChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
-      <div className="min-w-0">
-        <p className="text-sm text-foreground">{label}</p>
-        <p className="text-xs text-muted-foreground">{description}</p>
-      </div>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} />
+    <div className="flex min-h-11 items-center justify-between gap-4">
+      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+        <span className="block text-sm font-medium">{label}</span>
+        <span className="block text-[13px] text-muted-foreground">{description}</span>
+      </label>
+      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
+    </div>
+  );
+}
+
+function NumberField({
+  id,
+  label,
+  value,
+  onChange,
+  ...inputProps
+}: {
+  id: string;
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type="number"
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value) || 0)}
+        {...inputProps}
+      />
     </div>
   );
 }
@@ -108,15 +119,15 @@ export function WarmupSettingsDialog({
 
   const error =
     startVolume < 1
-      ? "Initial volume must be ≥ 1"
+      ? "Start with at least 1 email a day"
       : increment < 0
-        ? "Increment can't be negative"
+        ? "The daily increase can't be negative"
         : dailyLimit < startVolume
-          ? "Daily target must be ≥ initial volume"
+          ? "The target must be at least the starting volume"
           : bounceEnabled && (bounceThreshold <= 0 || bounceThreshold > 100)
-            ? "Bounce limit must be between 0 and 100%"
+            ? "The bounce limit must be between 0 and 100%"
             : bounceEnabled && bounceWindow < 1
-              ? "Window must be ≥ 1 hour"
+              ? "The period must be at least 1 hour"
               : null;
 
   const risk = classifyDailyLimit(dailyLimit);
@@ -124,12 +135,14 @@ export function WarmupSettingsDialog({
   const rampTooFast =
     Number.isFinite(rampDays) && rampDays < WARMUP_LIMITS.MIN_WARMUP_DAYS && increment > 0;
 
-  const riskLabelTone = {
-    safe: "text-muted-foreground",
-    optimal: "text-foreground",
-    risky: "text-amber-600 dark:text-amber-400",
-    very_risky: "text-red-600 dark:text-red-400",
-  }[risk.level];
+  const warnings = [
+    risk.level === "very_risky" &&
+      `More than ${WARMUP_LIMITS.MAX} a day can burn your domain's reputation.`,
+    risk.level === "risky" &&
+      `${WARMUP_LIMITS.OPTIMAL + 1} to ${WARMUP_LIMITS.MAX} a day is the most a mailbox tolerates. ${WARMUP_LIMITS.OPTIMAL} is the sweet spot.`,
+    rampTooFast &&
+      `That is fast: a new mailbox needs at least ${WARMUP_LIMITS.MIN_WARMUP_DAYS} days of warm-up.`,
+  ].filter(Boolean);
 
   const handleSave = async () => {
     if (error) return;
@@ -148,163 +161,102 @@ export function WarmupSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-w-lg gap-6 sm:max-h-[90vh]">
         <DialogHeader>
-          <DialogTitle className="text-base">Warm-up settings</DialogTitle>
-          <DialogDescription className="text-xs">{senderLabel}</DialogDescription>
+          <DialogTitle>Warm-up settings</DialogTitle>
+          <DialogDescription className="break-all">{senderLabel}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5 py-3">
-          <Section
-            title="Sending ramp"
-            description="Volume grows gradually up to the daily target"
-          >
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="start_volume" className="text-xs text-muted-foreground">
-                  Initial volume
-                </Label>
-                <Input
-                  id="start_volume"
-                  type="number"
-                  min={1}
-                  value={startVolume}
-                  onChange={(e) => setStartVolume(Number(e.target.value) || 0)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="increment" className="text-xs text-muted-foreground">
-                  + per day
-                </Label>
-                <Input
-                  id="increment"
-                  type="number"
-                  min={0}
-                  value={increment}
-                  onChange={(e) => setIncrement(Number(e.target.value) || 0)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="daily_limit" className="text-xs text-muted-foreground">
-                  Daily target
-                </Label>
-                <Input
-                  id="daily_limit"
-                  type="number"
-                  min={1}
-                  value={dailyLimit}
-                  onChange={(e) => setDailyLimit(Number(e.target.value) || 0)}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-muted-foreground">
-                {increment > 0
-                  ? `Reaches ${dailyLimit}/day in ${rampDays} day${rampDays === 1 ? "" : "s"}`
-                  : `No increment — ${startVolume}/day always`}
-              </span>
-              <span className={riskLabelTone}>{risk.label}</span>
-            </div>
-
-            {risk.level === "very_risky" && (
-              <div className="flex items-start gap-1.5 text-[11px] text-red-600 dark:text-red-400">
-                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                <span>
-                  Above {WARMUP_LIMITS.MAX}/day can burn your domain reputation.
-                </span>
-              </div>
-            )}
-
-            {risk.level === "risky" && (
-              <div className="flex items-start gap-1.5 text-[11px] text-amber-600 dark:text-amber-400">
-                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                <span>
-                  Between {WARMUP_LIMITS.OPTIMAL + 1}–{WARMUP_LIMITS.MAX}/day is the
-                  upper tolerable range. The sweet spot is {WARMUP_LIMITS.OPTIMAL}/day.
-                </span>
-              </div>
-            )}
-
-            {rampTooFast && (
-              <div className="flex items-start gap-1.5 text-[11px] text-amber-600 dark:text-amber-400">
-                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                <span>
-                  Ramp is short ({rampDays}d). New mailboxes need at least{" "}
-                  {WARMUP_LIMITS.MIN_WARMUP_DAYS} days of warm-up.
-                </span>
-              </div>
-            )}
-          </Section>
-
-          <Section title="Schedule">
-            <InlineToggle
-              label="Business days only"
-              description="Skip Saturdays and Sundays — the ramp only advances Mon–Fri"
-              checked={businessDaysOnly}
-              onCheckedChange={setBusinessDaysOnly}
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-3">
+            <NumberField
+              id="start_volume"
+              label="Start at"
+              min={1}
+              value={startVolume}
+              onChange={setStartVolume}
             />
-          </Section>
-
-          <Section
-            title="Automatic protection"
-            description="Pause warm-up if bounce rate spikes"
-          >
-            <InlineToggle
-              label="Auto-pause on bounce"
-              description="Protects your domain reputation automatically"
-              checked={bounceEnabled}
-              onCheckedChange={setBounceEnabled}
+            <NumberField
+              id="increment"
+              label="Add a day"
+              min={0}
+              value={increment}
+              onChange={setIncrement}
             />
-
-            {bounceEnabled && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="bounce_pct" className="text-xs text-muted-foreground">
-                    Threshold (%)
-                  </Label>
-                  <Input
-                    id="bounce_pct"
-                    type="number"
-                    min={0.1}
-                    max={100}
-                    step={0.5}
-                    value={bounceThreshold}
-                    onChange={(e) => setBounceThreshold(Number(e.target.value) || 0)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="bounce_hours" className="text-xs text-muted-foreground">
-                    Window (hours)
-                  </Label>
-                  <Input
-                    id="bounce_hours"
-                    type="number"
-                    min={1}
-                    value={bounceWindow}
-                    onChange={(e) => setBounceWindow(Number(e.target.value) || 0)}
-                  />
-                </div>
-              </div>
-            )}
-          </Section>
-
-          <div className="border-t border-border pt-3 text-[11px] text-muted-foreground">
-            <span className="font-medium text-foreground">Guidelines:</span> up to{" "}
-            {WARMUP_LIMITS.SAFE}/day is safe · {WARMUP_LIMITS.OPTIMAL}/day is optimal · above{" "}
-            {WARMUP_LIMITS.MAX}/day is risky · at least {WARMUP_LIMITS.MIN_WARMUP_DAYS} days
-            of warm-up on new mailboxes.
+            <NumberField
+              id="daily_limit"
+              label="Target"
+              min={1}
+              value={dailyLimit}
+              onChange={setDailyLimit}
+            />
           </div>
-
-          {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+          <p className="text-[13px] text-muted-foreground">
+            {increment > 0
+              ? `Reaches ${dailyLimit} emails a day in ${rampDays} ${rampDays === 1 ? "day" : "days"}.`
+              : `Stays at ${startVolume} emails a day.`}{" "}
+            Up to {WARMUP_LIMITS.SAFE} is safe, {WARMUP_LIMITS.OPTIMAL} is ideal.
+          </p>
+          {warnings.length > 0 && (
+            <div className="space-y-1 rounded-xl bg-warn/10 px-4 py-3 text-[13px]">
+              {warnings.map((warning) => (
+                <p key={String(warning)}>{warning}</p>
+              ))}
+            </div>
+          )}
         </div>
+
+        <ToggleRow
+          id="business_days_only"
+          label="Business days only"
+          description="No sending or increase on Saturdays and Sundays"
+          checked={businessDaysOnly}
+          onCheckedChange={setBusinessDaysOnly}
+        />
+
+        <div className="space-y-4">
+          <ToggleRow
+            id="bounce_enabled"
+            label="Pause when emails bounce"
+            description="Protects your domain's reputation"
+            checked={bounceEnabled}
+            onCheckedChange={setBounceEnabled}
+          />
+          {bounceEnabled && (
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField
+                id="bounce_pct"
+                label="Above (%)"
+                min={0.1}
+                max={100}
+                step={0.5}
+                value={bounceThreshold}
+                onChange={setBounceThreshold}
+              />
+              <NumberField
+                id="bounce_hours"
+                label="Within (hours)"
+                min={1}
+                value={bounceWindow}
+                onChange={setBounceWindow}
+              />
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={!!error || saving}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Save
           </Button>
         </DialogFooter>
       </DialogContent>

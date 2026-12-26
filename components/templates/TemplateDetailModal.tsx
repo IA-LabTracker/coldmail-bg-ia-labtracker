@@ -1,33 +1,31 @@
 "use client";
 
-import { Pencil, Copy, Trash2, Star } from "lucide-react";
 import { EmailTemplate } from "@/types";
-import { formatDate } from "@/lib/formatDate";
+import { formatDateOnly } from "@/lib/formatDate";
+import { TemplatePlatformBadge } from "@/components/templates/TemplatePlatformBadge";
+import { TemplatePreview } from "@/components/templates/TemplatePreview";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { TemplatePlatformBadge } from "./TemplatePlatformBadge";
-import { TemplatePreview } from "./TemplatePreview";
 
 interface TemplateDetailModalProps {
   template: EmailTemplate | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   onEdit: (template: EmailTemplate) => void;
   onDuplicate: (id: string) => void;
-  onDelete: (id: string) => void;
+  onDelete: (template: EmailTemplate) => void;
   onSetDefault: (id: string) => void;
 }
 
 export function TemplateDetailModal({
   template,
-  open,
-  onOpenChange,
+  onClose,
   onEdit,
   onDuplicate,
   onDelete,
@@ -35,82 +33,55 @@ export function TemplateDetailModal({
 }: TemplateDetailModalProps) {
   if (!template) return null;
 
+  const closeThen = (action: () => void) => () => {
+    onClose();
+    action();
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-[640px]">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-w-2xl flex-col sm:max-h-[90vh]">
         <DialogHeader>
-          <div className="flex items-start justify-between gap-3 pr-6">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <DialogTitle className="truncate text-base">{template.name}</DialogTitle>
-                {template.is_default && (
-                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-400">
-                    <Star className="h-2.5 w-2.5 fill-current" />
-                    Default
-                  </span>
-                )}
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                <TemplatePlatformBadge platform={template.platform} />
-                <span className="text-border">·</span>
-                <span>Updated {formatDate(template.updated_at)}</span>
-              </div>
-              {template.description && (
-                <p className="mt-2 text-xs text-muted-foreground">{template.description}</p>
-              )}
-            </div>
+          <DialogTitle className="text-2xl font-bold">{template.name}</DialogTitle>
+          <DialogDescription>
+            {template.description || `Updated ${formatDateOnly(template.updated_at)}`}
+          </DialogDescription>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <TemplatePlatformBadge platform={template.platform} />
+            {template.is_default && <Badge variant="secondary">Default</Badge>}
           </div>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto py-1">
-          <TemplatePreview html={template.body_html} subject={template.subject} />
-        </div>
+        <TemplatePreview html={template.body_html} subject={template.subject} />
 
-        <DialogFooter className="flex-col-reverse gap-2 border-t border-border pt-3 sm:flex-row sm:justify-between">
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive"
-              onClick={() => {
-                onDelete(template.id);
-                onOpenChange(false);
-              }}
-            >
-              <Trash2 className="mr-1 h-3.5 w-3.5" />
-              Delete
-            </Button>
-            {!template.is_default && (
-              <Button variant="ghost" size="sm" onClick={() => onSetDefault(template.id)}>
-                <Star className="mr-1 h-3.5 w-3.5" />
-                Set default
-              </Button>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            className="text-danger max-sm:flex-1"
+            onClick={closeThen(() => onDelete(template))}
+          >
+            Delete
+          </Button>
+          {!template.is_default && (
             <Button
               variant="outline"
-              size="sm"
-              onClick={() => {
-                onDuplicate(template.id);
-                onOpenChange(false);
-              }}
+              className="max-sm:flex-1"
+              onClick={closeThen(() => onSetDefault(template.id))}
             >
-              <Copy className="mr-1 h-3.5 w-3.5" />
-              Duplicate
+              Set as default
             </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                onEdit(template);
-                onOpenChange(false);
-              }}
-            >
-              <Pencil className="mr-1 h-3.5 w-3.5" />
-              Edit
-            </Button>
-          </div>
-        </DialogFooter>
+          )}
+          <Button
+            variant="outline"
+            className="max-sm:flex-1 sm:ml-auto"
+            onClick={closeThen(() => onDuplicate(template.id))}
+          >
+            Duplicate
+          </Button>
+          <Button className="max-sm:basis-full" onClick={closeThen(() => onEdit(template))}>
+            Edit
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );

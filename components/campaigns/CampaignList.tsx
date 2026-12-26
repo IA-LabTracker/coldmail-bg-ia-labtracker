@@ -1,142 +1,116 @@
 "use client";
 
-import { useMemo } from "react";
-import { Inbox } from "lucide-react";
-import { Email } from "@/types";
-import { CampaignListItem } from "./CampaignListItem";
-
-export interface CampaignGroup {
-  campaignName: string;
-  emails: Email[];
-  totalEmails: number;
-  sent: number;
-  replied: number;
-  bounced: number;
-  opened: number;
-  replyRate: number;
-  createdAt: string;
-  createdAtMs: number;
-}
+import { useState } from "react";
+import Link from "next/link";
+import { RenameCampaignDialog } from "@/components/campaigns/RenameCampaignDialog";
+import { Panel } from "@/components/shared/Page";
+import { RowMenu } from "@/components/shared/RowMenu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { CampaignGroup, percent } from "@/lib/leadStats";
+import { cn } from "@/lib/utils";
 
 interface CampaignListProps {
-  emails: Email[];
-  searchFilter: string;
-  sortBy: "recent" | "emails" | "replies" | "rate";
-  onRefresh: () => void;
+  campaigns: CampaignGroup[];
+  onRenamed: () => void;
 }
 
-export function groupEmailsByCampaign(emails: Email[]): CampaignGroup[] {
-  const groups = new Map<string, Email[]>();
+const COLUMNS =
+  "lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.4fr)_5rem_5.5rem_5rem_2.25rem] lg:gap-6";
 
-  for (const email of emails) {
-    const name = email.campaign_name || "No Campaign";
-    const existing = groups.get(name);
-    if (existing) {
-      existing.push(email);
-    } else {
-      groups.set(name, [email]);
-    }
-  }
+const startDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
 
-  return Array.from(groups.entries()).map(([campaignName, campaignEmails]) => {
-    let sent = 0;
-    let replied = 0;
-    let bounced = 0;
-    let opened = 0;
-    let totalSentish = 0;
-    let earliest: string | null = null;
-
-    for (const e of campaignEmails) {
-      switch (e.status) {
-        case "sent":
-          sent++;
-          break;
-        case "replied":
-          replied++;
-          break;
-        case "bounced":
-          bounced++;
-          break;
-        case "opened":
-          opened++;
-          break;
-      }
-      if (e.status !== "researched") totalSentish++;
-      if (e.created_at && (!earliest || e.created_at < earliest)) {
-        earliest = e.created_at;
-      }
-    }
-
-    const replyRate = totalSentish > 0 ? Math.round((replied / totalSentish) * 100) : 0;
-    const createdAt = earliest ?? "";
-    const createdAtMs = earliest ? Date.parse(earliest) : 0;
-
-    return {
-      campaignName,
-      emails: campaignEmails,
-      totalEmails: campaignEmails.length,
-      sent,
-      replied,
-      bounced,
-      opened,
-      replyRate,
-      createdAt,
-      createdAtMs,
-    };
-  });
-}
-
-function sortCampaigns(campaigns: CampaignGroup[], sortBy: string): CampaignGroup[] {
-  return [...campaigns].sort((a, b) => {
-    switch (sortBy) {
-      case "emails":
-        return b.totalEmails - a.totalEmails;
-      case "replies":
-        return b.replied - a.replied;
-      case "rate":
-        return b.replyRate - a.replyRate;
-      default:
-        if (!a.createdAtMs && !b.createdAtMs) return 0;
-        if (!a.createdAtMs) return 1;
-        if (!b.createdAtMs) return -1;
-        return b.createdAtMs - a.createdAtMs;
-    }
-  });
-}
-
-export function CampaignList({ emails, searchFilter, sortBy, onRefresh }: CampaignListProps) {
-  const campaigns = useMemo(() => {
-    const grouped = groupEmailsByCampaign(emails);
-    const filtered = searchFilter
-      ? grouped.filter((c) => c.campaignName.toLowerCase().includes(searchFilter.toLowerCase()))
-      : grouped;
-    return sortCampaigns(filtered, sortBy);
-  }, [emails, searchFilter, sortBy]);
-
-  if (campaigns.length === 0) {
-    return (
-      <div className="animate-fade-up flex flex-col items-center justify-center rounded-xl border border-border bg-card py-20">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-muted/50">
-          <Inbox className="h-5 w-5 text-muted-foreground/50" />
-        </div>
-        <p className="mt-4 text-sm font-medium text-muted-foreground">No campaigns found</p>
-        <p className="mt-1 text-xs text-muted-foreground/60">
-          Import leads or trigger a search to create campaigns
-        </p>
-      </div>
-    );
-  }
+/** One campaign per row. Pressing the row opens the campaign. */
+export function CampaignList({ campaigns, onRenamed }: CampaignListProps) {
+  const [renaming, setRenaming] = useState("");
+  const [renameOpen, setRenameOpen] = useState(false);
 
   return (
-    <div className="flex flex-col gap-3">
-      {campaigns.map((campaign, idx) => (
-        <CampaignListItem
-          key={campaign.campaignName}
-          campaign={campaign}
-          index={idx}
-          onRenamed={onRefresh}
-        />
-      ))}
+    <div>
+      <div
+        aria-hidden
+        className={cn(
+          "hidden border-b border-border py-2.5 text-[13px] text-muted-foreground",
+          COLUMNS,
+        )}
+      >
+        <span>Name</span>
+        <span>Sent</span>
+        <span>Replies</span>
+        <span>Reply rate</span>
+        <span>Hot leads</span>
+      </div>
+      <Panel>
+        {campaigns.map((campaign) => (
+          <div
+            key={campaign.name}
+            className={cn(
+              "group relative flex flex-wrap items-center gap-x-3 gap-y-3 py-4 lg:py-3",
+              COLUMNS,
+            )}
+          >
+            <div className="min-w-0 flex-1">
+              <Link
+                href={`/campaigns/${encodeURIComponent(campaign.name)}`}
+                className="block truncate text-base font-semibold outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring group-hover:lg:text-link lg:text-sm"
+              >
+                {campaign.name}
+              </Link>
+              <p className="text-[13px] text-muted-foreground lg:hidden">
+                {campaign.sent} of {campaign.total} sent
+              </p>
+              {campaign.createdAt > 0 && (
+                <p className="text-[13px] text-muted-foreground max-lg:hidden">
+                  Since {startDate.format(campaign.createdAt)}
+                </p>
+              )}
+            </div>
+
+            {/* Below `lg` the bar takes a line of its own, under the name and the rate. */}
+            <div className="flex items-center gap-3 max-lg:order-last max-lg:basis-full">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-chart"
+                  style={{ width: `${percent(campaign.sent, campaign.total)}%` }}
+                />
+              </div>
+              <span className="w-20 shrink-0 text-sm text-muted-foreground max-lg:hidden">
+                {campaign.sent} of {campaign.total}
+              </span>
+            </div>
+
+            <span className="text-sm max-lg:hidden">{campaign.replied}</span>
+            <div className="text-right lg:text-left">
+              <p className="text-lg font-semibold leading-tight tracking-tight lg:text-sm lg:font-normal lg:tracking-normal">
+                {campaign.replyRate}%
+              </p>
+              <p className="text-[13px] text-muted-foreground lg:hidden">replied</p>
+            </div>
+            <span className="text-sm max-lg:hidden">{campaign.hot}</span>
+
+            <RowMenu label={`Options for ${campaign.name}`}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  setRenaming(campaign.name);
+                  setRenameOpen(true);
+                }}
+              >
+                Rename
+              </DropdownMenuItem>
+            </RowMenu>
+          </div>
+        ))}
+      </Panel>
+
+      <RenameCampaignDialog
+        open={renameOpen}
+        onOpenChange={setRenameOpen}
+        currentName={renaming}
+        onRenamed={onRenamed}
+      />
     </div>
   );
 }

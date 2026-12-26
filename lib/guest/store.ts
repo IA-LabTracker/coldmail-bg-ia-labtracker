@@ -21,7 +21,7 @@ export const GUEST_USER: User = {
 };
 
 /** Screens with nothing to populate, so they get no demo button. */
-const SCREENS_WITHOUT_DEMO = ["pricing"];
+const SCREENS_WITHOUT_DEMO = ["pricing", "more"];
 
 const DEMO_SCREENS_KEY = "coldmail:demo-screens";
 const TOUR_SEEN_KEY = "coldmail:tour-seen";
@@ -108,12 +108,25 @@ export function toggleDemo(screen: string) {
   update({ demoScreens });
 }
 
+/** Call before following a link between two screens, so demo data doesn't vanish on the way. */
+export function carryDemoTo(screen: string) {
+  if (!isDemoOn(screenFromPath(window.location.pathname)) || isDemoOn(screen)) return;
+  toggleDemo(screen);
+  demoButtonNeedsFocus = false;
+}
+
 export function setSignInPromptOpen(signInPromptOpen: boolean) {
   update({ signInPromptOpen });
 }
 
 export function setTourOpen(tourOpen: boolean) {
   update({ tourOpen });
+}
+
+/** The sidebar and the phone layout share some `data-tour` names. Only one is on screen. */
+export function findTourTarget(name: string): HTMLElement | undefined {
+  const targets = Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`));
+  return targets.find((target) => target.getClientRects().length > 0);
 }
 
 export function openTourOnFirstVisit() {

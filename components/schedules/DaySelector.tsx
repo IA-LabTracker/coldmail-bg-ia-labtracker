@@ -1,33 +1,25 @@
 "use client";
 
 import { WeekDay } from "@/types";
+import { FilterChips } from "@/components/shared/FilterChips";
 import { cn } from "@/lib/utils";
 
-const DAYS: { value: WeekDay; label: string; short: string }[] = [
-  { value: "mon", label: "Monday", short: "M" },
-  { value: "tue", label: "Tuesday", short: "T" },
-  { value: "wed", label: "Wednesday", short: "W" },
-  { value: "thu", label: "Thursday", short: "T" },
-  { value: "fri", label: "Friday", short: "F" },
-  { value: "sat", label: "Saturday", short: "S" },
-  { value: "sun", label: "Sunday", short: "S" },
+const DAYS: { value: WeekDay; label: string }[] = [
+  { value: "mon", label: "Monday" },
+  { value: "tue", label: "Tuesday" },
+  { value: "wed", label: "Wednesday" },
+  { value: "thu", label: "Thursday" },
+  { value: "fri", label: "Friday" },
+  { value: "sat", label: "Saturday" },
+  { value: "sun", label: "Sunday" },
 ];
 
-const PRESETS = [
-  { label: "Weekdays", days: ["mon", "tue", "wed", "thu", "fri"] as WeekDay[] },
-  { label: "Weekends", days: ["sat", "sun"] as WeekDay[] },
-  {
-    label: "Mon/Wed/Fri",
-    days: ["mon", "wed", "fri"] as WeekDay[],
-  },
-  {
-    label: "Tue/Thu",
-    days: ["tue", "thu"] as WeekDay[],
-  },
-  {
-    label: "Every day",
-    days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as WeekDay[],
-  },
+const PRESETS: { value: string; label: string; days: WeekDay[] }[] = [
+  { value: "weekdays", label: "Weekdays", days: ["mon", "tue", "wed", "thu", "fri"] },
+  { value: "weekends", label: "Weekends", days: ["sat", "sun"] },
+  { value: "mon-wed-fri", label: "Mon, Wed, Fri", days: ["mon", "wed", "fri"] },
+  { value: "tue-thu", label: "Tue, Thu", days: ["tue", "thu"] },
+  { value: "all", label: "Every day", days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] },
 ];
 
 interface DaySelectorProps {
@@ -36,6 +28,11 @@ interface DaySelectorProps {
 }
 
 export function DaySelector({ selectedDays, onChange }: DaySelectorProps) {
+  const activePreset = PRESETS.find(
+    ({ days }) =>
+      days.length === selectedDays.length && days.every((day) => selectedDays.includes(day)),
+  );
+
   const toggleDay = (day: WeekDay) => {
     if (selectedDays.includes(day)) {
       onChange(selectedDays.filter((d) => d !== day));
@@ -44,62 +41,41 @@ export function DaySelector({ selectedDays, onChange }: DaySelectorProps) {
     }
   };
 
-  const applyPreset = (preset: WeekDay[]) => {
-    const isSamePreset =
-      preset.length === selectedDays.length && preset.every((d) => selectedDays.includes(d));
-
-    if (isSamePreset) {
-      onChange([]);
-    } else {
-      onChange(preset);
-    }
+  /** Pressing the preset in use clears it. */
+  const applyPreset = (value: string) => {
+    const preset = PRESETS.find((p) => p.value === value);
+    onChange(!preset || preset === activePreset ? [] : preset.days);
   };
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-1.5">
-        {DAYS.map((day, idx) => (
-          <button
-            key={day.value}
-            type="button"
-            onClick={() => toggleDay(day.value)}
-            title={day.label}
-            className={cn(
-              "flex h-9 w-9 items-center justify-center rounded-md text-sm font-medium transition-colors",
-              selectedDays.includes(day.value)
-                ? "bg-primary text-primary-foreground"
-                : "border border-input bg-card text-muted-foreground hover:bg-muted",
-            )}
-          >
-            {day.short}
-            {(idx === 1 || idx === 3 || idx === 5) && <span className="sr-only">{day.label}</span>}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-1.5">
-        {PRESETS.map((preset) => {
-          const isActive =
-            preset.days.length === selectedDays.length &&
-            preset.days.every((d) => selectedDays.includes(d));
-
+      <div role="group" aria-label="Days" className="grid grid-cols-7 gap-1.5">
+        {DAYS.map((day) => {
+          const isSelected = selectedDays.includes(day.value);
           return (
             <button
-              key={preset.label}
+              key={day.value}
               type="button"
-              onClick={() => applyPreset(preset.days)}
+              aria-label={day.label}
+              aria-pressed={isSelected}
+              onClick={() => toggleDay(day.value)}
               className={cn(
-                "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                isActive
-                  ? "bg-primary/10 text-primary"
-                  : "bg-muted text-muted-foreground hover:text-foreground",
+                "h-11 rounded-lg text-sm font-medium transition-colors lg:h-10",
+                isSelected ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/70",
               )}
             >
-              {preset.label}
+              {day.label.charAt(0)}
             </button>
           );
         })}
       </div>
+
+      <FilterChips
+        label="Common choices"
+        options={PRESETS}
+        value={activePreset?.value ?? ""}
+        onChange={applyPreset}
+      />
     </div>
   );
 }

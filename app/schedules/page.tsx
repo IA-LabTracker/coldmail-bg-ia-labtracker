@@ -1,21 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { Email, Schedule, ScheduleStatus, ScheduleType, SenderEmail } from "@/types";
 import { AppLayout } from "@/components/AppLayout";
-import { Button } from "@/components/ui/button";
-import { ErrorMessage } from "@/components/shared/ErrorMessage";
-import { ScheduleFilters } from "@/components/schedules/ScheduleFilters";
-import { ScheduleCardList } from "@/components/schedules/ScheduleCardList";
-import { ScheduleKPICards } from "@/components/schedules/ScheduleKPICards";
 import { CreateScheduleDialog } from "@/components/schedules/CreateScheduleDialog";
 import { ScheduleDetailModal } from "@/components/schedules/ScheduleDetailModal";
-import { DeleteScheduleDialog } from "@/components/schedules/DeleteScheduleDialog";
-import { SchedulesPageSkeleton } from "@/components/schedules/SchedulesPageSkeleton";
+import { ScheduleList } from "@/components/schedules/ScheduleList";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
+import { ErrorMessage } from "@/components/shared/ErrorMessage";
+import { FilterChips } from "@/components/shared/FilterChips";
+import { Page, PageHeader } from "@/components/shared/Page";
+import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useScheduleActions } from "@/hooks/useScheduleActions";
+import { scheduleStatus } from "@/lib/statusTone";
+
+const STATUS_FILTERS: (ScheduleStatus | "all")[] = ["all", "active", "paused", "completed", "draft"];
 
 export default function SchedulesPage() {
   const { user } = useAuth();
@@ -27,7 +38,7 @@ export default function SchedulesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [searchFilter, setSearchFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<ScheduleStatus | "all">("all");
   const [typeFilter, setTypeFilter] = useState<ScheduleType | "all">("all");
 
@@ -35,7 +46,9 @@ export default function SchedulesPage() {
   const [editingSchedule, setEditingSchedule] = useState<Schedule | null>(null);
   const [detailSchedule, setDetailSchedule] = useState<Schedule | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  // The target outlives the dialog, so its name stays while the dialog closes.
   const [deleteTarget, setDeleteTarget] = useState<Schedule | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const { saveSchedule, toggleStatus, deleteSchedule } = useScheduleActions({
     user,
@@ -107,17 +120,16 @@ export default function SchedulesPage() {
     setCreateDialogOpen(true);
   }, []);
 
+  const handleOpenEdit = useCallback((schedule: Schedule) => {
+    setDetailOpen(false);
+    setEditingSchedule(schedule);
+    setCreateDialogOpen(true);
+  }, []);
+
   const handleOpenDetail = useCallback((schedule: Schedule) => {
     setDetailSchedule(schedule);
     setDetailOpen(true);
   }, []);
-
-  const handleEditFromDetail = useCallback(() => {
-    if (!detailSchedule) return;
-    setDetailOpen(false);
-    setEditingSchedule(detailSchedule);
-    setCreateDialogOpen(true);
-  }, [detailSchedule]);
 
   const handleToggleFromDetail = useCallback(() => {
     if (!detailSchedule) return;
@@ -125,66 +137,97 @@ export default function SchedulesPage() {
     setDetailOpen(false);
   }, [detailSchedule, toggleStatus]);
 
-  const handleDeleteFromDetail = useCallback(() => {
-    if (!detailSchedule) return;
+  const handleRequestDelete = useCallback((schedule: Schedule) => {
     setDetailOpen(false);
-    setDeleteTarget(detailSchedule);
-  }, [detailSchedule]);
+    setDeleteTarget(schedule);
+    setDeleteOpen(true);
+  }, []);
 
-  const handleConfirmDelete = useCallback(async () => {
-    if (!deleteTarget) return;
-    const ok = await deleteSchedule(deleteTarget.id);
-    if (ok) {
-      setDetailOpen(false);
-      setDeleteTarget(null);
-    }
-  }, [deleteTarget, deleteSchedule]);
+  const matchingSchedules = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return schedules.filter(
+      (schedule) =>
+        (typeFilter === "all" || schedule.type === typeFilter) &&
+        schedule.name.toLowerCase().includes(query),
+    );
+  }, [schedules, search, typeFilter]);
+
+  const visibleSchedules = useMemo(
+    () =>
+      matchingSchedules.filter(
+        (schedule) => statusFilter === "all" || schedule.status === statusFilter,
+      ),
+    [matchingSchedules, statusFilter],
+  );
+
+  const statusChips = STATUS_FILTERS.map((status) => ({
+    value: status,
+    label: status === "all" ? "All" : scheduleStatus(status).label,
+    count:
+      status === "all"
+        ? matchingSchedules.length
+        : matchingSchedules.filter((schedule) => schedule.status === status).length,
+  }));
 
   return (
     <AppLayout>
-      <div className="space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Schedules</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Schedule and automate your email dispatches
-            </p>
-          </div>
-          <Button onClick={handleOpenCreate}>
-            <Plus className="mr-2 h-4 w-4" />
-            New Schedule
-          </Button>
-        </div>
+      <Page>
+        <PageHeader
+          title="Schedules"
+          actions={<Button onClick={handleOpenCreate}>New schedule</Button>}
+        />
 
         {error && <ErrorMessage message={error} />}
 
         {loading ? (
-          <SchedulesPageSkeleton />
+          <RowsSkeleton />
         ) : (
-          <>
-            <ScheduleKPICards schedules={schedules} />
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1 lg:max-w-sm">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  aria-label="Search schedules"
+                  placeholder="Search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="pl-10"
+                />
+              </div>
+              <Select
+                value={typeFilter}
+                onValueChange={(value) => setTypeFilter(value as ScheduleType | "all")}
+              >
+                <SelectTrigger aria-label="Repeats" className="w-36 shrink-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any type</SelectItem>
+                  <SelectItem value="one_time">Once</SelectItem>
+                  <SelectItem value="recurring">Every week</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-            <ScheduleFilters
-              search={searchFilter}
-              onSearchChange={setSearchFilter}
-              statusFilter={statusFilter}
-              onStatusFilterChange={setStatusFilter}
-              typeFilter={typeFilter}
-              onTypeFilterChange={setTypeFilter}
+            <FilterChips
+              label="Status"
+              options={statusChips}
+              value={statusFilter}
+              onChange={setStatusFilter}
             />
 
-            <ScheduleCardList
-              schedules={schedules}
-              searchFilter={searchFilter}
-              statusFilter={statusFilter}
-              typeFilter={typeFilter}
-              onEdit={handleOpenDetail}
+            <ScheduleList
+              schedules={visibleSchedules}
+              isFiltered={schedules.length > 0}
+              onOpen={handleOpenDetail}
+              onEdit={handleOpenEdit}
               onToggleStatus={toggleStatus}
-              onDelete={setDeleteTarget}
+              onDelete={handleRequestDelete}
             />
-          </>
+          </div>
         )}
-      </div>
+      </Page>
 
       <CreateScheduleDialog
         open={createDialogOpen}
@@ -200,18 +243,17 @@ export default function SchedulesPage() {
         senderEmails={senderEmails}
         open={detailOpen}
         onOpenChange={setDetailOpen}
-        onEdit={handleEditFromDetail}
+        onEdit={() => detailSchedule && handleOpenEdit(detailSchedule)}
         onToggleStatus={handleToggleFromDetail}
-        onDelete={handleDeleteFromDetail}
+        onDelete={() => detailSchedule && handleRequestDelete(detailSchedule)}
       />
 
-      <DeleteScheduleDialog
-        schedule={deleteTarget}
-        open={!!deleteTarget}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
-        }}
-        onConfirm={handleConfirmDelete}
+      <ConfirmDeleteDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={`Delete ${deleteTarget?.name}?`}
+        description="It stops sending. The leads stay in your list."
+        onConfirm={() => deleteTarget && deleteSchedule(deleteTarget.id)}
       />
     </AppLayout>
   );

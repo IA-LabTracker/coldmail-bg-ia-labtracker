@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { Eye, Loader2, Pencil } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Loader2 } from "lucide-react";
 import { EmailTemplate, EmailTemplatePlatform } from "@/types";
 import { CreateTemplateInput, UpdateTemplateInput } from "@/hooks/useTemplates";
 import {
@@ -9,8 +9,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,9 +22,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TEMPLATE_PLATFORMS } from "./platforms";
+import { TemplatePlatformIcon } from "./TemplatePlatformBadge";
 import { TemplatePreview } from "./TemplatePreview";
-import { PlatformIndicator } from "@/components/sender-emails/PlatformIndicator";
 
 interface TemplateFormDialogProps {
   open: boolean;
@@ -35,16 +34,6 @@ interface TemplateFormDialogProps {
   onSave: (input: CreateTemplateInput) => Promise<EmailTemplate | null>;
   onUpdate: (id: string, updates: UpdateTemplateInput) => Promise<boolean>;
 }
-
-const PLATFORM_OPTIONS: { value: EmailTemplatePlatform; label: string; hint: string }[] = [
-  { value: "any", label: "Any platform", hint: "Available for all email dispatches" },
-  { value: "google", label: "Google / Gmail", hint: "Use with Gmail dispatches" },
-  { value: "outlook", label: "Outlook", hint: "Use with Outlook dispatches" },
-  { value: "smartlead", label: "SmartLead", hint: "Use with SmartLead dispatches" },
-  { value: "resend", label: "Resend", hint: "Use with Resend dispatches" },
-  { value: "zapmail", label: "Zapmail", hint: "Use with Zapmail dispatches" },
-  { value: "linkedin", label: "LinkedIn", hint: "LinkedIn outreach messages" },
-];
 
 const VARIABLES = [
   "{{company}}",
@@ -130,106 +119,68 @@ export function TemplateFormDialog({
     if (success) onOpenChange(false);
   };
 
-  const platformHint = useMemo(
-    () => PLATFORM_OPTIONS.find((p) => p.value === platform)?.hint ?? "",
-    [platform],
-  );
+  const platformHint = TEMPLATE_PLATFORMS.find((option) => option.value === platform)?.hint;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-[720px]">
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex max-w-2xl flex-col overflow-hidden max-sm:h-[92dvh] sm:max-h-[90vh]"
+      >
         <DialogHeader>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <DialogTitle className="text-base">
-                {isEditing ? "Edit template" : "New template"}
-              </DialogTitle>
-              <DialogDescription>
-                {isEditing
-                  ? "Update the content, subject, or platform scope."
-                  : "Create a reusable template to send across campaigns."}
-              </DialogDescription>
-            </div>
-            <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-0.5">
-              <button
-                type="button"
-                onClick={() => setMode("edit")}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  mode === "edit"
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <Pencil className="h-3 w-3" />
-                Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("preview")}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  mode === "preview"
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <Eye className="h-3 w-3" />
-                Preview
-              </button>
-            </div>
-          </div>
+          <DialogTitle>{isEditing ? "Edit template" : "New template"}</DialogTitle>
         </DialogHeader>
 
-        <div className="flex-1 space-y-4 overflow-y-auto py-1">
-          {mode === "edit" ? (
-            <>
-              {/* Name + Platform row */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="tpl-name" className="text-xs text-muted-foreground">
-                    Name
-                  </Label>
+        <Tabs
+          value={mode}
+          onValueChange={(value) => setMode(value as "edit" | "preview")}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <TabsList className="flex shrink-0 sm:self-start [&>button]:flex-1">
+            <TabsTrigger value="edit">Write</TabsTrigger>
+            <TabsTrigger value="preview">Preview</TabsTrigger>
+          </TabsList>
+
+          <div className="-mx-1 mt-4 flex-1 overflow-y-auto px-1 pb-1">
+            <TabsContent value="edit" className="mt-0 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="tpl-name">Name</Label>
                   <Input
                     id="tpl-name"
-                    placeholder="Building cleaning question"
+                    placeholder="First email"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Platform</Label>
+                <div className="space-y-2">
+                  <Label htmlFor="tpl-platform">Platform</Label>
                   <Select
                     value={platform}
                     onValueChange={(v) => setPlatform(v as EmailTemplatePlatform)}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="tpl-platform" aria-describedby="tpl-platform-hint">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {PLATFORM_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
+                      {TEMPLATE_PLATFORMS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
                           <span className="flex items-center gap-2">
-                            {opt.value !== "any" ? (
-                              <PlatformIndicator platform={opt.value} size="md" iconOnly />
-                            ) : (
-                              <span className="inline-block h-4 w-4 shrink-0" />
-                            )}
-                            <span>{opt.label}</span>
+                            <TemplatePlatformIcon platform={option.value} />
+                            {option.label}
                           </span>
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-[11px] text-muted-foreground/60">{platformHint}</p>
+                  <p id="tpl-platform-hint" className="text-[13px] text-muted-foreground">
+                    {platformHint}
+                  </p>
                 </div>
               </div>
 
-              {/* Subject */}
-              <div className="space-y-1.5">
-                <Label htmlFor="tpl-subject" className="text-xs text-muted-foreground">
-                  Subject
-                </Label>
+              <div className="space-y-2">
+                <Label htmlFor="tpl-subject">Subject</Label>
                 <Input
                   id="tpl-subject"
                   placeholder="Quick question about {{company}}"
@@ -238,76 +189,65 @@ export function TemplateFormDialog({
                 />
               </div>
 
-              {/* Description */}
-              <div className="space-y-1.5">
-                <Label htmlFor="tpl-description" className="text-xs text-muted-foreground">
-                  Description
-                  <span className="ml-1 text-muted-foreground/50">(optional)</span>
-                </Label>
-                <Input
-                  id="tpl-description"
-                  placeholder="Internal notes about when to use this template"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </div>
-
-              {/* Body */}
-              <div className="space-y-1.5">
-                <Label htmlFor="tpl-body" className="text-xs text-muted-foreground">
-                  Body (HTML supported)
-                </Label>
+              <div className="space-y-2">
+                <Label htmlFor="tpl-body">Message</Label>
                 <Textarea
                   id="tpl-body"
-                  placeholder={`<strong>Hey {{lead_name}},</strong>\n<p>I wanted to see if...</p>`}
-                  className="min-h-[220px] resize-y font-mono text-xs"
+                  placeholder={"<p>Hi {{lead_name}},</p>\n<p>I wanted to ask...</p>"}
+                  className="min-h-52 resize-y font-mono lg:text-[13px]"
                   value={bodyHtml}
                   onChange={(e) => setBodyHtml(e.target.value)}
                 />
-                <div className="flex flex-wrap gap-1.5">
-                  {VARIABLES.map((v) => (
+                <p className="text-[13px] text-muted-foreground">
+                  You can use HTML. Tap a variable to add it at the end.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {VARIABLES.map((variable) => (
                     <button
-                      key={v}
+                      key={variable}
                       type="button"
-                      onClick={() => handleInsertVariable(v)}
-                      className="rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      onClick={() => handleInsertVariable(variable)}
+                      className="flex h-11 items-center rounded-lg bg-muted px-3 text-[13px] transition-colors hover:bg-muted/70 active:opacity-60 lg:h-8 lg:px-2.5"
                     >
-                      {v}
+                      {variable}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Default toggle */}
-              <div className="flex items-center justify-between rounded-lg border border-border bg-muted/20 px-3 py-2.5">
-                <div>
-                  <p className="text-xs font-medium text-foreground">Set as default</p>
-                  <p className="text-[11px] text-muted-foreground/70">
-                    Auto-selected for this platform when none is chosen.
-                  </p>
-                </div>
-                <Switch checked={isDefault} onCheckedChange={setIsDefault} />
+              <div className="space-y-2">
+                <Label htmlFor="tpl-description">
+                  Note <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Input
+                  id="tpl-description"
+                  placeholder="When to use this template"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
               </div>
-            </>
-          ) : (
-            <TemplatePreview html={bodyHtml} subject={subject} />
-          )}
-        </div>
 
-        <DialogFooter className="border-t border-border pt-3">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button size="sm" onClick={handleSubmit} disabled={!isValid || saving}>
-            {saving ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : isEditing ? (
-              "Save"
-            ) : (
-              "Create"
-            )}
-          </Button>
-        </DialogFooter>
+              <label className="flex cursor-pointer items-center justify-between gap-4 py-2">
+                <span>
+                  <span className="block text-sm font-medium">Use by default</span>
+                  <span className="block text-[13px] text-muted-foreground">
+                    Picked for this platform when you don&apos;t choose another.
+                  </span>
+                </span>
+                <Switch checked={isDefault} onCheckedChange={setIsDefault} />
+              </label>
+            </TabsContent>
+
+            <TabsContent value="preview" className="mt-0">
+              <TemplatePreview html={bodyHtml} subject={subject} />
+            </TabsContent>
+          </div>
+        </Tabs>
+
+        <Button onClick={handleSubmit} disabled={!isValid || saving} className="shrink-0">
+          {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {isEditing ? "Save" : "Create template"}
+        </Button>
       </DialogContent>
     </Dialog>
   );

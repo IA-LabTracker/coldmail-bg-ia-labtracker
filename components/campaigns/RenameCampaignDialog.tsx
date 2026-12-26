@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   Dialog,
@@ -42,7 +43,7 @@ export function RenameCampaignDialog({
   const canSave = !!trimmed && trimmed !== currentName && !saving;
 
   const handleSave = async () => {
-    if (!user || !canSave) return;
+    if (!user || !canSave || !requireAccount()) return;
     setSaving(true);
 
     const { error: checkError, count } = await supabase

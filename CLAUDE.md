@@ -224,6 +224,25 @@ components/
 4. `useSenderWarmups` auto-pausa se `bounceRatePct > bounce_threshold_pct` (min 10 envios na janela)
 5. `topped_out_at` é marcado quando rampa chega ao daily_limit (toast "cruise")
 
+### Modo visitante (`lib/guest/`)
+
+Quem não tem sessão entra em todas as telas; o login só é pedido ao criar, alterar, excluir ou enviar algo.
+
+- **Leituras:** `lib/supabase.ts` é um Proxy. Para visitantes, `from` e `rpc` respondem do navegador
+  (`lib/guest/client.ts`) e nada chega ao Supabase nem ao N8N. `supabase.auth` é sempre o real.
+- **Escritas:** todo handler que grava, exclui ou dispara webhook começa com
+  `if (!requireAccount()) return;`. Handler novo sem essa linha mostra só um erro ao visitante.
+- **`user` do `useAuth()` pode ser `GUEST_USER`.** Para saber se há login, use `isGuest`.
+- **Dados fictícios:** `lib/guest/demoData.ts`. O botão "Show demo data" vale por tela (1º segmento da URL).
+  Tabela ou RPC nova precisa entrar em `getDemoTables` / `runDemoRpc`; método novo do query builder,
+  em `GuestQuery`.
+- **Tour:** driver.js em `components/guest/GuestTour.tsx`. Os textos das abas vêm de `lib/navigation.ts`,
+  que também alimenta a sidebar.
+- **Segurança:** o middleware não bloqueia rotas, só tira quem já tem login de `/login` e `/signup`.
+  Quem protege os dados é o RLS e o `auth.getUser()` de cada rota em `app/api/`.
+- **Sessão perdida não vira visitante:** `AuthContext` manda para `/login`, em todas as abas, até a pessoa
+  entrar de novo ou escolher "Explore without an account".
+
 ---
 
 ## Padrões
@@ -301,7 +320,7 @@ Exemplos: `useScheduleActions`, `SenderEmailKPICards` (com `computeEmailStats`).
 |---|---|
 | **SSRF** em webhook URL do user | `lib/validateWebhookUrl.ts` — bloqueia private/loopback/link-local + portas estranhas. Usado em `app/api/schedules/trigger/route.ts`. **Rotas novas que façam fetch para URL do user DEVEM usar este helper.** |
 | **SSRF preventivo no client** | `hooks/useSettings.ts` — Zod refine bloqueia o user de salvar URL com host privado (defense in depth, server valida de novo). |
-| **Open redirect** na landing | `app/page.tsx#safeLandingPath` — whitelist de paths internos. |
+| **Open redirect** na landing e no `?next=` do login | `lib/landingPath.ts#safeLandingPath` — whitelist de paths internos. |
 | **XSS em template HTML** | `components/templates/TemplatePreview.tsx` renderiza dentro de `<iframe sandbox="" srcDoc=...>`. **Nunca** voltar para `dangerouslySetInnerHTML`. |
 | **CSP** | `next.config.js#securityHeaders` aplica em todas as rotas. |
 | **Webhook timing attack** | `app/api/unipile-callback/route.ts#safeCompare` usa `crypto.timingSafeEqual`. Secret é OBRIGATÓRIO (era opcional). |

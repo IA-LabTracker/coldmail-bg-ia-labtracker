@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -112,7 +113,7 @@ export function CreateLeadDialog({
   };
 
   const onSubmit = async (values: CreateLeadFormValues) => {
-    if (!user) return;
+    if (!user || !requireAccount()) return;
 
     try {
       const keywordsArray = values.keywords

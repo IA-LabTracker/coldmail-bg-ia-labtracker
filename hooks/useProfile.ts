@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { useAuth } from "@/contexts/AuthContext";
 import { Profile, Subscription } from "@/types";
 import { toast } from "sonner";
@@ -71,7 +72,7 @@ export function useProfile() {
     async (
       updates: Partial<Pick<Profile, "full_name" | "phone" | "company_name" | "avatar_url">>,
     ) => {
-      if (!user) return;
+      if (!user || !requireAccount()) return;
 
       const { data, error } = await supabase
         .from("profiles")

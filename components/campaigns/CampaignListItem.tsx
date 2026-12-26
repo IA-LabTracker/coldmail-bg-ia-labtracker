@@ -168,7 +168,7 @@ function CampaignListItemImpl({ campaign, index, onRenamed }: CampaignListItemPr
               <MoreHorizontal className="h-4 w-4" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
+          <DropdownMenuContent align="end" className="w-40" onClick={(e) => e.stopPropagation()}>
             <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
               <Pencil className="mr-2 h-4 w-4" />
               Rename

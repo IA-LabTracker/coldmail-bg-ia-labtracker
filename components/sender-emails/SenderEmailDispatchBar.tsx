@@ -4,6 +4,7 @@ import { useState } from "react";
 import axios from "axios";
 import { Email, SenderEmail, SenderEmailPlatform } from "@/types";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -50,7 +51,7 @@ export function SenderEmailDispatchBar({
   const [loading, setLoading] = useState(false);
 
   const handleDispatch = async () => {
-    if (selectedEmails.length === 0) return;
+    if (selectedEmails.length === 0 || !requireAccount()) return;
 
     const missingCampaign = selectedEmails.filter((e) => !e.campaign_name?.trim());
     if (missingCampaign.length > 0) {

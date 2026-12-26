@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { EmailTemplate, EmailTemplatePlatform } from "@/types";
 import { toast } from "sonner";
 
@@ -55,7 +56,7 @@ export function useTemplates() {
 
   const createTemplate = useCallback(
     async (input: CreateTemplateInput) => {
-      if (!user) return null;
+      if (!user || !requireAccount()) return null;
 
       try {
         const { data, error } = await supabase
@@ -93,7 +94,7 @@ export function useTemplates() {
 
   const updateTemplate = useCallback(
     async (id: string, updates: UpdateTemplateInput) => {
-      if (!user) return false;
+      if (!user || !requireAccount()) return false;
 
       try {
         const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -134,7 +135,7 @@ export function useTemplates() {
 
   const deleteTemplate = useCallback(
     async (id: string) => {
-      if (!user) return false;
+      if (!user || !requireAccount()) return false;
 
       try {
         const { error } = await supabase
@@ -158,7 +159,7 @@ export function useTemplates() {
 
   const setDefault = useCallback(
     async (id: string) => {
-      if (!user) return false;
+      if (!user || !requireAccount()) return false;
 
       const target = templates.find((t) => t.id === id);
       if (!target) return false;

@@ -19,6 +19,7 @@ import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 
 interface EmailManagerTabProps {
   emails: Email[];
@@ -145,7 +146,7 @@ export function EmailManagerTab({ emails, setEmails, fetchEmails, setError }: Em
   }, []);
 
   const handleConfirmDelete = useCallback(async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !requireAccount()) return;
     try {
       const { error: deleteError } = await supabase
         .from("emails")
@@ -166,6 +167,7 @@ export function EmailManagerTab({ emails, setEmails, fetchEmails, setError }: Em
   }, []);
 
   const handleConfirmBulkDelete = useCallback(async () => {
+    if (!requireAccount()) return;
     try {
       const ids = Array.from(selectedIds);
       const { error: deleteError } = await supabase.from("emails").delete().in("id", ids);

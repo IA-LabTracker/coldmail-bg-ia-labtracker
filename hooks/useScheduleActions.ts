@@ -5,6 +5,7 @@ import { User } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { Email, Schedule, ScheduleStatus, SenderEmail } from "@/types";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { computeNextRunAt, isFutureRun, resolveSelectedEmails } from "@/lib/scheduleLogic";
 import { triggerScheduleWebhook } from "@/lib/scheduleWebhook";
 
@@ -45,7 +46,7 @@ export function useScheduleActions({
 }: UseScheduleActionsOptions) {
   const saveSchedule = useCallback(
     async (data: SaveScheduleInput, editingSchedule: Schedule | null) => {
-      if (!user) return;
+      if (!user || !requireAccount()) return;
 
       try {
         const selectedEmails = resolveSelectedEmails(emails, data.lead_selections);
@@ -203,6 +204,7 @@ export function useScheduleActions({
 
   const toggleStatus = useCallback(
     async (schedule: Schedule) => {
+      if (!requireAccount()) return;
       const newStatus: ScheduleStatus = schedule.status === "active" ? "paused" : "active";
 
       try {
@@ -313,6 +315,7 @@ export function useScheduleActions({
 
   const deleteSchedule = useCallback(
     async (id: string): Promise<boolean> => {
+      if (!requireAccount()) return false;
       try {
         const { error: deleteError } = await supabase.from("schedules").delete().eq("id", id);
         if (deleteError) throw deleteError;

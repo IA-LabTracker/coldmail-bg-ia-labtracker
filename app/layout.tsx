@@ -4,6 +4,7 @@ import { Inter } from "next/font/google";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { GuestMode } from "@/components/guest/GuestMode";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           storageKey="coldmail-theme"
         >
           <AuthProvider>
-            {children}
+            <GuestMode>{children}</GuestMode>
             <Toaster />
           </AuthProvider>
         </ThemeProvider>

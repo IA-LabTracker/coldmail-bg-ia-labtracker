@@ -6,6 +6,7 @@ import { DateRange } from "react-day-picker";
 import { Users } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { Email, SenderEmail } from "@/types";
 import { AppLayout } from "@/components/AppLayout";
 import { EmailDetailModal } from "@/components/dashboard/EmailDetailModal";
@@ -145,7 +146,7 @@ export default function SenderEmailDetailPage() {
   }, []);
 
   const handleConfirmDelete = useCallback(async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !requireAccount()) return;
     const { id } = deleteTarget;
     try {
       await supabase.from("emails").delete().eq("id", id);

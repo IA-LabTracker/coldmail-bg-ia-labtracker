@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Inbox as InboxIcon, Archive } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { Email, ReplyAction } from "@/types";
 import {
   INTENT_LABELS,
@@ -142,6 +143,7 @@ export default function InboxPage() {
 
   const handleSetArchived = useCallback(
     async (email: Email, archived: boolean) => {
+      if (!requireAccount()) return;
       await upsertReplyAction(email.id, {
         is_archived: archived,
         archived_at: archived ? new Date().toISOString() : null,
@@ -153,6 +155,7 @@ export default function InboxPage() {
 
   const handleMarkDeal = useCallback(
     async (email: Email, status: "won" | "lost") => {
+      if (!requireAccount()) return;
       const optimistic = emails.map((e) =>
         e.id === email.id
           ? { ...e, deal_status: status, deal_closed_at: new Date().toISOString() }

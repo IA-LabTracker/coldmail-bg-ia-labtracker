@@ -6,7 +6,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGuest } from "@/hooks/useGuest";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { AppLayout } from "@/components/AppLayout";
 import { SearchPageHeader } from "@/components/search/SearchPageHeader";
 import { SearchHowItWorks } from "@/components/search/SearchHowItWorks";
@@ -26,6 +28,7 @@ type SearchFormValues = z.infer<typeof searchSchema>;
 
 export default function SearchPage() {
   const { user } = useAuth();
+  const { isGuest, isDemo } = useGuest();
   const [submitStatus, setSubmitStatus] = useState<SubmitStatus>("idle");
   const [message, setMessage] = useState("");
   const [webhookConfigured, setWebhookConfigured] = useState<boolean | null>(null);
@@ -57,7 +60,13 @@ export default function SearchPage() {
     };
   }, [user]);
 
+  useEffect(() => {
+    if (!isDemo) return;
+    import("@/lib/guest/demoData").then(({ DEMO_SEARCH }) => form.reset(DEMO_SEARCH));
+  }, [isDemo, form]);
+
   const onSubmit = async (values: SearchFormValues) => {
+    if (!requireAccount()) return;
     setSubmitStatus("running");
     setMessage("");
 
@@ -100,13 +109,13 @@ export default function SearchPage() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <SearchPageHeader webhookConfigured={webhookConfigured} />
+        <SearchPageHeader webhookConfigured={isGuest ? null : webhookConfigured} />
         <SearchHowItWorks />
         <SearchFormCard
           form={form}
           onSubmit={onSubmit}
           isSubmitting={submitStatus === "running"}
-          disabled={webhookConfigured !== true}
+          disabled={!isGuest && webhookConfigured !== true}
         />
         <SearchStatusBanner status={submitStatus} message={message} />
       </div>

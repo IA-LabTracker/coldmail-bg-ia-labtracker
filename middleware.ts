@@ -1,16 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseMiddleware } from "@/lib/supabase-middleware";
 
-const PROTECTED_ROUTES = [
-  "/dashboard",
-  "/campaigns",
-  "/search",
-  "/settings",
-  "/linkedin-table",
-  "/import",
-  "/schedules",
-  "/inbox",
-];
 const AUTH_ROUTES = ["/login", "/signup"];
 
 export async function middleware(request: NextRequest) {
@@ -26,25 +16,11 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  // Redirect unauthenticated users to login
-  if (!user && PROTECTED_ROUTES.some((route) => pathname.startsWith(route))) {
-    return NextResponse.redirect(new URL("/login", request.url));
-  }
-
   return response;
 }
 
+// App routes aren't here because guests can open them. What protects the data is RLS and the
+// `auth.getUser()` checks in `app/api`.
 export const config = {
-  matcher: [
-    "/dashboard/:path*",
-    "/campaigns/:path*",
-    "/search/:path*",
-    "/settings/:path*",
-    "/linkedin-table/:path*",
-    "/import/:path*",
-    "/schedules/:path*",
-    "/inbox/:path*",
-    "/login",
-    "/signup",
-  ],
+  matcher: ["/login", "/signup"],
 };

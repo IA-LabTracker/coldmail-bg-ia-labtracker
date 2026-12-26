@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { SenderEmail, SenderEmailProvider, SenderEmailPlatform } from "@/types";
 import { toast } from "sonner";
 
@@ -63,7 +64,7 @@ export function useSenderEmails() {
 
   const createSenderEmail = useCallback(
     async (input: CreateSenderEmailInput) => {
-      if (!user) return null;
+      if (!user || !requireAccount()) return null;
 
       try {
         const isFirst = senderEmails.length === 0;
@@ -108,7 +109,7 @@ export function useSenderEmails() {
 
   const updateSenderEmail = useCallback(
     async (id: string, updates: UpdateSenderEmailInput) => {
-      if (!user) return false;
+      if (!user || !requireAccount()) return false;
 
       try {
         const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -169,7 +170,7 @@ export function useSenderEmails() {
 
   const deleteSenderEmail = useCallback(
     async (id: string) => {
-      if (!user) return false;
+      if (!user || !requireAccount()) return false;
 
       try {
         const target = senderEmails.find((se) => se.id === id);
@@ -206,7 +207,7 @@ export function useSenderEmails() {
 
   const setDefault = useCallback(
     async (id: string) => {
-      if (!user) return false;
+      if (!user || !requireAccount()) return false;
 
       try {
         await supabase

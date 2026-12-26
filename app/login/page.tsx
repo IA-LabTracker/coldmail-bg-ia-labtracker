@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useAuth } from "@/contexts/AuthContext";
+import { safeLandingPath } from "@/lib/landingPath";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -30,21 +31,26 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 export default function LoginPage() {
   const [serverError, setServerError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const { signIn } = useAuth();
+  const { session, signIn, exploreAsGuest } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const message = searchParams.get("message");
+  const next = searchParams.get("next");
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "" },
   });
 
+  // Also covers a session that starts in another tab or comes back after a network failure.
+  useEffect(() => {
+    if (session) router.replace(next ? safeLandingPath(next) : "/");
+  }, [session, next, router]);
+
   const onSubmit = async (values: LoginFormValues) => {
     setServerError("");
     try {
       await signIn(values.email, values.password);
-      router.push("/");
     } catch (err) {
       setServerError(err instanceof Error ? err.message : "Failed to sign in. Please try again.");
     }
@@ -170,6 +176,16 @@ export default function LoginPage() {
             Don&apos;t have an account?{" "}
             <Link href="/signup" className="font-semibold text-primary hover:underline">
               Create account
+            </Link>
+          </p>
+          <p className="mt-3 text-center text-sm text-muted-foreground">
+            Just looking around?{" "}
+            <Link
+              href="/dashboard"
+              onClick={exploreAsGuest}
+              className="font-semibold text-primary hover:underline"
+            >
+              Explore without an account
             </Link>
           </p>
 

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
+import { SelectionBar } from "@/components/shared/SelectionBar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -10,11 +11,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CheckSquare, X } from "lucide-react";
+
+/** Not a campaign: switches the list for a text field. */
+const NEW_CAMPAIGN = "__new__";
 
 interface CampaignAssignBarProps {
   selectedCount: number;
-  totalCount: number;
   campaignSuggestions: string[];
   onAssign: (campaignName: string) => void;
   onClearSelection: () => void;
@@ -22,47 +24,41 @@ interface CampaignAssignBarProps {
 
 export function CampaignAssignBar({
   selectedCount,
-  totalCount,
   campaignSuggestions,
   onAssign,
   onClearSelection,
 }: CampaignAssignBarProps) {
-  const [campaignInput, setCampaignInput] = useState("");
-  const [mode, setMode] = useState<"select" | "new">(
-    campaignSuggestions.length > 0 ? "select" : "new",
-  );
+  const [campaign, setCampaign] = useState("");
+  const [isNew, setIsNew] = useState(campaignSuggestions.length === 0);
 
-  const handleAssign = () => {
-    if (!campaignInput.trim()) return;
-    onAssign(campaignInput.trim());
-    setCampaignInput("");
+  const switchTo = (next: boolean) => {
+    setIsNew(next);
+    setCampaign("");
+  };
+
+  const assign = () => {
+    if (campaign.trim()) onAssign(campaign.trim());
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
-      <div className="flex items-center gap-2">
-        <CheckSquare className="h-4 w-4 text-primary" />
-        <span className="text-sm text-foreground">
-          <strong>{selectedCount}</strong> of {totalCount} selected
-        </span>
-      </div>
-
-      <div className="h-4 w-px bg-border" />
-
-      {mode === "select" && campaignSuggestions.length > 0 ? (
+    <SelectionBar label={`${selectedCount} ${selectedCount === 1 ? "row" : "rows"} selected`}>
+      {isNew ? (
+        <Input
+          autoFocus
+          aria-label="New campaign name"
+          placeholder="New campaign name"
+          value={campaign}
+          onChange={(event) => setCampaign(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && assign()}
+          className="max-sm:basis-full sm:w-56"
+        />
+      ) : (
         <Select
-          value={campaignInput}
-          onValueChange={(val) => {
-            if (val === "__new__") {
-              setMode("new");
-              setCampaignInput("");
-              return;
-            }
-            setCampaignInput(val);
-          }}
+          value={campaign}
+          onValueChange={(value) => (value === NEW_CAMPAIGN ? switchTo(true) : setCampaign(value))}
         >
-          <SelectTrigger className="h-8 w-56 text-sm">
-            <SelectValue placeholder="Select campaign" />
+          <SelectTrigger aria-label="Campaign" className="max-sm:basis-full sm:w-56">
+            <SelectValue placeholder="Choose a campaign" />
           </SelectTrigger>
           <SelectContent>
             {campaignSuggestions.map((name) => (
@@ -70,45 +66,26 @@ export function CampaignAssignBar({
                 {name}
               </SelectItem>
             ))}
-            <SelectItem value="__new__" className="text-muted-foreground">
-              + New campaign...
-            </SelectItem>
+            <SelectItem value={NEW_CAMPAIGN}>New campaign</SelectItem>
           </SelectContent>
         </Select>
-      ) : (
-        <Input
-          placeholder="New campaign name..."
-          value={campaignInput}
-          onChange={(e) => setCampaignInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleAssign()}
-          className="h-8 w-56 text-sm"
-          autoFocus
-        />
       )}
-
-      <Button size="sm" onClick={handleAssign} disabled={!campaignInput.trim()} className="h-8">
-        Apply
+      <Button size="sm" onClick={assign} disabled={!campaign.trim()}>
+        Set campaign
       </Button>
-
-      {mode === "new" && campaignSuggestions.length > 0 && (
-        <button
-          onClick={() => {
-            setMode("select");
-            setCampaignInput("");
-          }}
-          className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-        >
+      {isNew && campaignSuggestions.length > 0 && (
+        <Button variant="ghost" size="sm" onClick={() => switchTo(false)}>
           Back to list
-        </button>
+        </Button>
       )}
-
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
+        className="text-muted-foreground"
         onClick={onClearSelection}
-        className="ml-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
       >
-        <X className="h-3 w-3" />
         Clear
-      </button>
-    </div>
+      </Button>
+    </SelectionBar>
   );
 }

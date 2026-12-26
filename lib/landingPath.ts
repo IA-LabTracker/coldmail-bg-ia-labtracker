@@ -1,6 +1,7 @@
 const ALLOWED_LANDING_PATHS = [
   "/dashboard",
   "/inbox",
+  "/leads",
   "/campaigns",
   "/import",
   "/schedules",
@@ -11,6 +12,7 @@ const ALLOWED_LANDING_PATHS = [
   "/settings",
   "/profile",
   "/pricing",
+  "/more",
 ];
 
 /**

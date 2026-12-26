@@ -1,70 +1,66 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
-import { Input } from "@/components/ui/input";
+import { useRef, useState } from "react";
+import { ImportValidation } from "@/types";
 import { cn } from "@/lib/utils";
 
 interface EditableCellProps {
+  /** Column and row, for screen readers. */
+  label: string;
   value: string;
-  onChange: (newValue: string) => void;
-  hasWarning?: boolean;
+  problem?: ImportValidation;
+  onChange: (value: string) => void;
 }
 
-export function EditableCell({ value, onChange, hasWarning }: EditableCellProps) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [editValue, setEditValue] = useState(value);
-  const inputRef = useRef<HTMLInputElement>(null);
+/** Click to edit. Enter or leaving the field saves, Escape gives up. */
+export function EditableCell({ label, value, problem, onChange }: EditableCellProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  /** Set by the keyboard, so that closing the field doesn't lose the place in the table. */
+  const returnFocus = useRef(false);
 
-  const handleDoubleClick = useCallback(() => {
-    setIsEditing(true);
-    setEditValue(value);
-    setTimeout(() => inputRef.current?.focus(), 0);
-  }, [value]);
+  const close = (save: boolean) => {
+    if (draft === null) return;
+    if (save && draft !== value) onChange(draft);
+    setDraft(null);
+  };
 
-  const handleBlur = useCallback(() => {
-    setIsEditing(false);
-    if (editValue !== value) {
-      onChange(editValue);
-    }
-  }, [editValue, value, onChange]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Enter") {
-        (e.target as HTMLInputElement).blur();
-      }
-      if (e.key === "Escape") {
-        setEditValue(value);
-        setIsEditing(false);
-      }
-    },
-    [value],
-  );
-
-  if (isEditing) {
+  if (draft !== null) {
     return (
-      <Input
-        ref={inputRef}
-        value={editValue}
-        onChange={(e) => setEditValue(e.target.value)}
-        onBlur={handleBlur}
-        onKeyDown={handleKeyDown}
-        className="h-7 min-w-[120px] text-xs"
+      <input
+        autoFocus
+        aria-label={label}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => close(!returnFocus.current)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== "Escape") return;
+          // Or the same Enter would press the button that takes the focus, and open the field again.
+          event.preventDefault();
+          returnFocus.current = true;
+          close(event.key === "Enter");
+        }}
+        className="h-8 w-full min-w-[8rem] rounded-md bg-muted px-2 text-[13px] outline-none ring-2 ring-ring"
       />
     );
   }
 
   return (
-    <span
-      onDoubleClick={handleDoubleClick}
+    <button
+      type="button"
+      ref={(button) => {
+        if (!button || !returnFocus.current) return;
+        returnFocus.current = false;
+        button.focus();
+      }}
+      onClick={() => setDraft(value)}
+      aria-label={`${label}: ${value || problem?.message || "empty"}`}
       className={cn(
-        "block cursor-pointer truncate rounded px-1 py-0.5 text-xs",
-        hasWarning && "bg-yellow-100 text-yellow-800",
-        !value && hasWarning && "bg-red-100 text-red-800",
+        "block h-8 w-full max-w-[16rem] truncate rounded-md px-2 text-left text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+        problem && "bg-warn/15",
+        problem?.severity === "error" && "bg-bad/10 text-danger",
       )}
-      title={value || "(empty - double click to edit)"}
     >
-      {value || "-"}
-    </span>
+      {value || problem?.message || <span className="text-muted-foreground">Add</span>}
+    </button>
   );
 }

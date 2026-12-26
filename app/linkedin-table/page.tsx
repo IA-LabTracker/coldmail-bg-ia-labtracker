@@ -1,196 +1,222 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { MessageSquare, Search, SlidersHorizontal } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
-import { LinkedInKPICards } from "@/components/linkedin-table/LinkedInKPICards";
-import { LinkedInFilters } from "@/components/linkedin-table/LinkedInFilters";
-import { LinkedInTable } from "@/components/linkedin-table/LinkedInTable";
 import { LinkedInDetailModal } from "@/components/linkedin-table/LinkedInDetailModal";
-import { LinkedInBulkBar } from "@/components/linkedin-table/LinkedInBulkBar";
-import { LinkedInDeleteModals } from "@/components/linkedin-table/LinkedInDeleteModals";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LinkedInFilterDialog } from "@/components/linkedin-table/LinkedInFilterDialog";
+import { LinkedInList, personName } from "@/components/linkedin-table/LinkedInList";
+import { ConfirmDeleteDialog } from "@/components/shared/ConfirmDeleteDialog";
+import { EmptyTable } from "@/components/shared/EmptyTable";
 import { ErrorMessage } from "@/components/shared/ErrorMessage";
-import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { FilterChips } from "@/components/shared/FilterChips";
+import { Page, PageHeader } from "@/components/shared/Page";
+import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
+import { SelectionBar } from "@/components/shared/SelectionBar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useLinkedInMessages } from "@/hooks/useLinkedInMessages";
+import { useSelection } from "@/hooks/useSelection";
+import {
+  LinkedInFilters,
+  NO_LINKEDIN_FILTERS,
+  filterLinkedInMessages,
+} from "@/lib/linkedInFilters";
+import { linkedInStatus } from "@/lib/statusTone";
 import { LinkedInMessage } from "@/types";
 
-export default function LinkedInTablePage() {
-  const [selectedDetail, setSelectedDetail] = useState<LinkedInMessage | null>(null);
-  const [detailModalOpen, setDetailModalOpen] = useState(false);
-  const [expandedCompanies, setExpandedCompanies] = useState<Set<string>>(new Set());
+const STATUSES = ["pending", "sent", "delivered", "read", "replied", "failed"];
+
+export default function LinkedInPage() {
+  const { messages, loading, error, refetch, deleteOne, deleteMany } = useLinkedInMessages();
+  const [filters, setFilters] = useState<LinkedInFilters>(NO_LINKEDIN_FILTERS);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [detail, setDetail] = useState<LinkedInMessage | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<LinkedInMessage | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const {
-    messages,
-    loading,
-    error,
-    searchFilter,
-    setSearchFilter,
-    statusFilter,
-    handleStatusChange,
-    classificationFilter,
-    handleClassificationChange,
-    dateRangeFilter,
-    setDateRangeFilter,
-    kpiFilter,
-    handleKpiFilterChange,
-    visibleGroups,
-    hasMore,
-    sentinelRef,
-    allVisibleMessages,
     selectedIds,
-    selectedMessages,
-    allSelected,
+    selectedItems,
+    isAllSelected,
     toggleSelection,
     toggleSelectAllVisible,
     clearSelection,
-    handleSelectGroup,
-    deleteTarget,
-    deleteModalOpen,
-    setDeleteModalOpen,
-    bulkDeleteModalOpen,
-    setBulkDeleteModalOpen,
-    handleDeleteRequest,
-    handleConfirmDelete,
-    handleConfirmBulkDelete,
-    fetchMessages,
-  } = useLinkedInMessages();
+  } = useSelection(messages);
 
-  const handleViewDetails = useCallback((msg: LinkedInMessage) => {
-    setSelectedDetail(msg);
-    setDetailModalOpen(true);
+  const { people, total, statusCounts } = useMemo(
+    () => filterLinkedInMessages(messages, filters),
+    [messages, filters],
+  );
+
+  const updateFilters = useCallback((patch: Partial<LinkedInFilters>) => {
+    setFilters((current) => ({ ...current, ...patch }));
   }, []);
 
-  const handleToggleCompany = useCallback((companyKey: string) => {
-    setExpandedCompanies((prev) => {
-      const next = new Set(prev);
-      if (next.has(companyKey)) next.delete(companyKey);
-      else next.add(companyKey);
-      return next;
-    });
-  }, []);
+  const statusChips = [
+    { value: "", label: "All", count: total },
+    ...STATUSES.map((status) => ({
+      value: status,
+      label: linkedInStatus(status).label,
+      count: statusCounts[status] ?? 0,
+    })),
+  ];
+  const activeFilterCount = [filters.classification, filters.dateRange].filter(Boolean).length;
+
+  const stopSelecting = () => {
+    clearSelection();
+    setIsSelecting(false);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    await deleteOne(deleteTarget.id);
+    setDeleteTarget(null);
+  };
+
+  const confirmBulkDelete = async () => {
+    await deleteMany(selectedIds);
+    setBulkDeleteOpen(false);
+  };
+
+  const peopleCount = (count: number) => `${count} ${count === 1 ? "person" : "people"}`;
 
   return (
     <AppLayout>
-      <div className="space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-bold text-foreground">LinkedIn Messages</h1>
-          <DateRangePicker date={dateRangeFilter} onDateChange={setDateRangeFilter} />
-        </div>
-
-        <LinkedInBulkBar
-          count={selectedMessages.length}
-          onDelete={() => setBulkDeleteModalOpen(true)}
-          onClear={clearSelection}
-        />
+      <Page className="max-w-6xl">
+        <PageHeader title="LinkedIn" />
 
         {error && <ErrorMessage message={error} />}
 
         {loading ? (
-          <div className="space-y-6">
-            {/* KPI Cards */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-24 w-full rounded-xl" />
-              ))}
-            </div>
-
-            {/* Filters */}
-            <div className="flex flex-wrap gap-3">
-              <Skeleton className="h-10 w-64 rounded-md" />
-              <Skeleton className="h-10 w-32 rounded-md" />
-              <Skeleton className="h-10 w-32 rounded-md" />
-            </div>
-
-            {/* Table */}
-            <div className="rounded-lg border border-border bg-card">
-              <div className="border-b border-border px-4 py-3">
-                <div className="flex items-center gap-4">
-                  <Skeleton className="h-4 w-4" />
-                  <Skeleton className="h-4 w-36" />
-                  <Skeleton className="h-4 w-48" />
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-4 w-20" />
-                </div>
-              </div>
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="border-b border-border px-4 py-3.5">
-                  <div className="flex items-center gap-4">
-                    <Skeleton className="h-4 w-4" />
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="h-4 w-48" />
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-4 w-20" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <RowsSkeleton rows={8} />
+        ) : messages.length === 0 ? (
+          <EmptyTable
+            icon={MessageSquare}
+            title="No messages yet"
+            description="People you contact on LinkedIn show up here."
+          />
         ) : (
-          <>
-            <LinkedInKPICards
-              messages={messages}
-              activeFilter={kpiFilter}
-              onFilterChange={handleKpiFilterChange}
-            />
-
-            <div className="mt-2">
-              <LinkedInFilters
-                search={searchFilter}
-                onSearchChange={setSearchFilter}
-                status={statusFilter}
-                onStatusChange={handleStatusChange}
-                classification={classificationFilter}
-                onClassificationChange={handleClassificationChange}
-              />
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 lg:max-w-sm">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  aria-label="Search people"
+                  placeholder="Search people"
+                  value={filters.search}
+                  onChange={(event) => updateFilters({ search: event.target.value })}
+                  className="pl-10"
+                />
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => setFilterOpen(true)}
+                className="gap-2 px-3.5"
+              >
+                <SlidersHorizontal className="h-[18px] w-[18px]" />
+                <span className="max-sm:sr-only">Filter</span>
+                {activeFilterCount > 0 && (
+                  <span className="text-link">
+                    {activeFilterCount}
+                    <span className="sr-only"> active</span>
+                  </span>
+                )}
+              </Button>
+              <Button
+                variant="ghost"
+                className="px-2 text-link lg:hidden"
+                onClick={() => (isSelecting ? stopSelecting() : setIsSelecting(true))}
+              >
+                {isSelecting ? "Done" : "Select"}
+              </Button>
             </div>
 
-            <div className="rounded-lg border border-border bg-card">
-              <LinkedInTable
-                groups={visibleGroups}
-                selectedIds={selectedIds}
-                expandedCompanies={expandedCompanies}
-                onSelectMessage={(id, visible, shiftKey) => toggleSelection(id, visible, shiftKey)}
-                onSelectGroup={handleSelectGroup}
-                onSelectAll={() => toggleSelectAllVisible(allVisibleMessages)}
-                onToggleCompany={handleToggleCompany}
-                onViewDetails={handleViewDetails}
-                onDelete={handleDeleteRequest}
-                isAllSelected={allSelected}
-              />
-              {hasMore && (
-                <div ref={sentinelRef} className="space-y-1 px-4 py-3">
-                  {Array.from({ length: 3 }).map((_, i) => (
-                    <div key={i} className="flex items-center gap-4 py-2">
-                      <Skeleton className="h-4 w-4" />
-                      <Skeleton className="h-4 w-36" />
-                      <Skeleton className="h-4 w-48" />
-                      <Skeleton className="h-4 w-24" />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <LinkedInDetailModal
-              message={selectedDetail}
-              open={detailModalOpen}
-              onOpenChange={setDetailModalOpen}
-              onUpdate={fetchMessages}
+            <FilterChips
+              label="Status"
+              options={statusChips}
+              value={filters.status}
+              onChange={(status) => updateFilters({ status })}
             />
 
-            <LinkedInDeleteModals
-              deleteTarget={deleteTarget}
-              deleteModalOpen={deleteModalOpen}
-              onDeleteOpenChange={setDeleteModalOpen}
-              onConfirmDelete={handleConfirmDelete}
-              bulkDeleteModalOpen={bulkDeleteModalOpen}
-              onBulkDeleteOpenChange={setBulkDeleteModalOpen}
-              onConfirmBulkDelete={handleConfirmBulkDelete}
-              selectedCount={selectedMessages.length}
+            <LinkedInList
+              people={people}
+              selectedIds={selectedIds}
+              isAllSelected={isAllSelected(people)}
+              isSelecting={isSelecting}
+              onSelectAll={() => toggleSelectAllVisible(people)}
+              onSelect={toggleSelection}
+              onOpen={(person) => {
+                setDetail(person);
+                setDetailOpen(true);
+              }}
+              onDelete={setDeleteTarget}
             />
-          </>
+
+            {/* After the list, so it floats over the end of it while the page scrolls. */}
+            {selectedItems.length > 0 && (
+              <div className="sticky bottom-3 z-20 lg:bottom-6">
+                <SelectionBar label={`${peopleCount(selectedItems.length)} selected`}>
+                  <Button
+                    onClick={stopSelecting}
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground"
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    onClick={() => setBulkDeleteOpen(true)}
+                    variant="outline"
+                    size="sm"
+                    className="text-danger"
+                  >
+                    Delete
+                  </Button>
+                </SelectionBar>
+              </div>
+            )}
+          </div>
         )}
-      </div>
+      </Page>
+
+      <LinkedInFilterDialog
+        open={filterOpen}
+        onOpenChange={setFilterOpen}
+        filters={filters}
+        onChange={updateFilters}
+        resultCount={people.length}
+      />
+
+      <LinkedInDetailModal
+        message={detail}
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+        onUpdate={refetch}
+        onDelete={(person) => {
+          setDetailOpen(false);
+          setDeleteTarget(person);
+        }}
+      />
+
+      <ConfirmDeleteDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={`Delete ${deleteTarget ? personName(deleteTarget) : "this person"}?`}
+        description="The person and the conversation are removed from Coldmail for good. Nothing changes on LinkedIn."
+        onConfirm={confirmDelete}
+      />
+
+      <ConfirmDeleteDialog
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        title={`Delete ${peopleCount(selectedItems.length)}?`}
+        description="The people and their conversations are removed from Coldmail for good. Nothing changes on LinkedIn."
+        onConfirm={confirmBulkDelete}
+      />
     </AppLayout>
   );
 }

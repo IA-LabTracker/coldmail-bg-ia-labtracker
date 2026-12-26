@@ -269,7 +269,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
           return;
         }
         setWarmups((prev) => [...prev, data as SenderWarmup]);
-        toast.success(enabled ? "Warm-up ativado" : "Warm-up pausado");
+        toast.success(enabled ? "Warm-up enabled" : "Warm-up paused");
         return;
       }
 
@@ -297,7 +297,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
       setWarmups((prev) =>
         prev.map((w) => (w.id === existing.id ? ({ ...w, ...patch } as SenderWarmup) : w)),
       );
-      toast.success(enabled ? "Warm-up ativado" : "Warm-up pausado");
+      toast.success(enabled ? "Warm-up enabled" : "Warm-up paused");
     },
     [user, warmups],
   );
@@ -324,7 +324,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
           return;
         }
         setWarmups((prev) => [...prev, data as SenderWarmup]);
-        toast.success("Warm-up configurado");
+        toast.success("Warm-up updated");
         return;
       }
 
@@ -344,7 +344,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
           w.id === existing.id ? ({ ...w, ...updates, updated_at: now } as SenderWarmup) : w,
         ),
       );
-      toast.success("Warm-up atualizado");
+      toast.success("Warm-up updated");
     },
     [user, warmups],
   );
@@ -389,7 +389,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
             : w,
         ),
       );
-      toast.success("Progresso reiniciado");
+      toast.success("Warm-up started over from day 1");
     },
     [user, warmups],
   );
@@ -461,7 +461,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
                   : x,
               ),
             );
-            toast.warning(`Warm-up pausado automaticamente: ${reason}`);
+            toast.warning(`Warm-up paused automatically: ${reason}`);
           });
       }
     }

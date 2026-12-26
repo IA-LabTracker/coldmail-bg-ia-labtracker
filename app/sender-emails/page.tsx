@@ -1,55 +1,20 @@
 "use client";
 
-import { useState, useCallback, useEffect, useMemo } from "react";
-import { Loader2, Plus, RefreshCw } from "lucide-react";
+import { useState, useCallback, useEffect } from "react";
+import { Loader2, Mail } from "lucide-react";
 import { toast } from "sonner";
-import { SenderEmail, EmailTemplate } from "@/types";
-import {
-  useSenderEmails,
-  CreateSenderEmailInput,
-  UpdateSenderEmailInput,
-} from "@/hooks/useSenderEmails";
-import { useTemplates } from "@/hooks/useTemplates";
+import { SenderEmail } from "@/types";
+import { useSenderEmails, CreateSenderEmailInput } from "@/hooks/useSenderEmails";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
-import {
-  SenderEmailListItem,
-  SenderEmailGroup,
-} from "@/components/sender-emails/SenderEmailListItem";
-import { SenderEmailListSkeleton } from "@/components/sender-emails/SenderEmailListSkeleton";
 import { CreateSenderEmailDialog } from "@/components/sender-emails/CreateSenderEmailDialog";
-import { resolveTemplateForSender } from "@/lib/resolveTemplate";
-
-interface SenderStatRow {
-  sender_email_id: string;
-  total: number;
-  sent: number;
-  replied: number;
-  bounced: number;
-  opened: number;
-}
-
-function buildSenderEmailGroups(
-  senderEmails: SenderEmail[],
-  statsBySender: Map<string, SenderStatRow>,
-  templates: EmailTemplate[],
-): SenderEmailGroup[] {
-  return senderEmails.map((se) => {
-    const s = statsBySender.get(se.id);
-    return {
-      senderEmail: se,
-      totalEmails: s?.total ?? 0,
-      sent: s?.sent ?? 0,
-      replied: s?.replied ?? 0,
-      bounced: s?.bounced ?? 0,
-      opened: s?.opened ?? 0,
-      template: resolveTemplateForSender(se.platform, templates),
-    };
-  });
-}
+import { SenderEmailList, SenderEmailStats } from "@/components/sender-emails/SenderEmailList";
+import { EmptyTable } from "@/components/shared/EmptyTable";
+import { Page, PageHeader } from "@/components/shared/Page";
+import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
 
 export default function SenderEmailsPage() {
   const { user } = useAuth();
@@ -62,9 +27,8 @@ export default function SenderEmailsPage() {
     setDefault,
     refetch,
   } = useSenderEmails();
-  const { templates, loading: templatesLoading } = useTemplates();
 
-  const [statsBySender, setStatsBySender] = useState<Map<string, SenderStatRow>>(new Map());
+  const [statsBySender, setStatsBySender] = useState<Map<string, SenderEmailStats>>(new Map());
   const [statsLoading, setStatsLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingEmail, setEditingEmail] = useState<SenderEmail | null>(null);
@@ -117,19 +81,14 @@ export default function SenderEmailsPage() {
         setStatsLoading(false);
         return;
       }
-      const map = new Map<string, SenderStatRow>();
-      for (const row of (data as SenderStatRow[]) || []) {
+      const map = new Map<string, SenderEmailStats>();
+      for (const row of (data as SenderEmailStats[]) || []) {
         map.set(row.sender_email_id, row);
       }
       setStatsBySender(map);
       setStatsLoading(false);
     });
   }, [user]);
-
-  const groups = useMemo(
-    () => buildSenderEmailGroups(senderEmails, statsBySender, templates),
-    [senderEmails, statsBySender, templates],
-  );
 
   const handleOpenCreate = useCallback(() => {
     setEditingEmail(null);
@@ -149,127 +108,47 @@ export default function SenderEmailsPage() {
     [createSenderEmail],
   );
 
-  const handleUpdate = useCallback(
-    async (id: string, updates: UpdateSenderEmailInput) => {
-      return updateSenderEmail(id, updates);
-    },
-    [updateSenderEmail],
-  );
-
-  const handleDelete = useCallback(
-    async (id: string) => {
-      await deleteSenderEmail(id);
-    },
-    [deleteSenderEmail],
-  );
-
-  const handleSetDefault = useCallback(
-    async (id: string) => {
-      await setDefault(id);
-    },
-    [setDefault],
-  );
-
-  const defaultEmail = senderEmails.find((se) => se.is_default);
-  const isLoading = loading || statsLoading || templatesLoading;
-
-  // Platform stats
-  const platformCounts = senderEmails.reduce(
-    (acc, se) => {
-      const p = se.platform || "none";
-      if (p !== "none") acc[p] = (acc[p] || 0) + 1;
-      return acc;
-    },
-    {} as Record<string, number>,
-  );
+  const isLoading = loading || statsLoading;
 
   return (
     <AppLayout>
-      <div className="space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Sender Emails</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Manage the addresses used to dispatch your campaigns
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={handleZapmailSync}
-              variant="outline"
-              size="sm"
-              disabled={zapmailSyncing}
-            >
-              {zapmailSyncing ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              Sincronizar Zapmail
-            </Button>
-            <Button onClick={handleOpenCreate} size="sm">
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Add email
-            </Button>
-          </div>
-        </div>
-
-        {/* Summary bar */}
-        {!isLoading && senderEmails.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
-            <span>
-              <span className="font-medium tabular-nums text-foreground">
-                {senderEmails.length}
-              </span>{" "}
-              email{senderEmails.length !== 1 ? "s" : ""}
-            </span>
-            {defaultEmail && (
-              <>
-                <span className="text-border">|</span>
-                <span>
-                  Default:{" "}
-                  <span className="font-medium text-foreground">{defaultEmail.email_address}</span>
-                </span>
-              </>
-            )}
-            {Object.entries(platformCounts).map(([platform, count]) => (
-              <span key={platform}>
-                <span className="text-border">|</span>{" "}
-                <span className="font-medium tabular-nums text-foreground">{count}</span> on{" "}
-                <span className="capitalize">{platform}</span>
-              </span>
-            ))}
-          </div>
-        )}
+      <Page>
+        <PageHeader
+          title="Sender emails"
+          actions={<Button onClick={handleOpenCreate}>Add email</Button>}
+        />
 
         {isLoading ? (
-          <SenderEmailListSkeleton />
+          <RowsSkeleton />
         ) : senderEmails.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border py-20 text-center">
-            <p className="text-sm text-muted-foreground">No sender emails yet</p>
-            <p className="mt-1 text-xs text-muted-foreground/60">
-              Add an email address to start dispatching campaigns.
-            </p>
-            <Button onClick={handleOpenCreate} variant="outline" size="sm" className="mt-5">
-              Add your first email
-            </Button>
-          </div>
+          <EmptyTable
+            icon={Mail}
+            title="No mailboxes yet"
+            description="Add the address your campaigns will be sent from."
+          />
         ) : (
-          <div className="space-y-3">
-            {groups.map((group, index) => (
-              <SenderEmailListItem
-                key={group.senderEmail.id}
-                group={group}
-                index={index}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                onSetDefault={handleSetDefault}
-              />
-            ))}
-          </div>
+          <SenderEmailList
+            senderEmails={senderEmails}
+            statsBySender={statsBySender}
+            onEdit={handleEdit}
+            onDelete={deleteSenderEmail}
+            onSetDefault={setDefault}
+          />
         )}
-      </div>
+
+        <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          Mailboxes in Zapmail?
+          <Button
+            variant="link"
+            className="h-11 px-0 text-link lg:h-8"
+            onClick={handleZapmailSync}
+            disabled={zapmailSyncing}
+          >
+            {zapmailSyncing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Sync them
+          </Button>
+        </div>
+      </Page>
 
       <CreateSenderEmailDialog
         open={dialogOpen}
@@ -279,7 +158,7 @@ export default function SenderEmailsPage() {
         }}
         editingEmail={editingEmail}
         onSave={handleSave}
-        onUpdate={handleUpdate}
+        onUpdate={updateSenderEmail}
       />
     </AppLayout>
   );

@@ -1,6 +1,3 @@
-"use client";
-
-import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 interface BillingToggleProps {
@@ -8,57 +5,34 @@ interface BillingToggleProps {
   onToggle: (yearly: boolean) => void;
 }
 
+const OPTIONS = [
+  { isYearly: false, label: "Monthly" },
+  { isYearly: true, label: "Yearly, 20% off" },
+];
+
 export function BillingToggle({ isYearly, onToggle }: BillingToggleProps) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.2 }}
-      className="flex items-center justify-center gap-3"
+    <div
+      role="group"
+      aria-label="Billing"
+      className="grid h-12 grid-cols-2 rounded-xl bg-muted p-1 sm:inline-grid lg:h-10"
     >
-      <button
-        onClick={() => onToggle(false)}
-        className={cn(
-          "text-sm font-medium transition-colors duration-200",
-          !isYearly ? "text-foreground" : "text-muted-foreground",
-        )}
-      >
-        Monthly
-      </button>
-
-      {/* Custom toggle */}
-      <button
-        onClick={() => onToggle(!isYearly)}
-        className="relative flex h-7 w-[52px] cursor-pointer items-center rounded-full bg-secondary p-0.5 transition-colors duration-300 data-[state=checked]:bg-primary"
-        data-state={isYearly ? "checked" : "unchecked"}
-      >
-        <motion.div
-          className="h-6 w-6 rounded-full bg-white shadow-md"
-          animate={{ x: isYearly ? 24 : 0 }}
-          transition={{ type: "spring", stiffness: 500, damping: 30 }}
-        />
-      </button>
-
-      <div className="flex items-center gap-1.5">
+      {OPTIONS.map((option) => (
         <button
-          onClick={() => onToggle(true)}
+          key={option.label}
+          type="button"
+          aria-pressed={option.isYearly === isYearly}
+          onClick={() => onToggle(option.isYearly)}
           className={cn(
-            "text-sm font-medium transition-colors duration-200",
-            isYearly ? "text-foreground" : "text-muted-foreground",
+            "rounded-lg px-5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+            option.isYearly === isYearly
+              ? "bg-card shadow-sm dark:bg-input"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
-          Yearly
+          {option.label}
         </button>
-        {isYearly && (
-          <motion.span
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="rounded-md bg-green-500/10 px-1.5 py-0.5 text-[10px] font-bold text-green-600 dark:text-green-400"
-          >
-            -20%
-          </motion.span>
-        )}
-      </div>
-    </motion.div>
+      ))}
+    </div>
   );
 }

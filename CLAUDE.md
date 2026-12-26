@@ -12,8 +12,8 @@ de dispatch, roda warm-up controlado, agenda disparos via N8N. Single-tenant por
 ## Stack
 
 - **Next.js 14.2** (App Router) + **TypeScript 5.6** + **React 18.3**
-- **Tailwind CSS 3.4** + **shadcn/ui** (47 primitivas em `components/ui/`) + **Framer Motion**
-- **Recharts** (analytics), **Sonner** (toasts), **Lucide** (ícones)
+- **Tailwind CSS 3.4** + **shadcn/ui** (47 primitivas em `components/ui/`)
+- **Sonner** (toasts), **Lucide** (ícones). Os gráficos da Home são HTML + Tailwind, sem biblioteca
 - **Supabase** (Postgres + Auth email/senha + Edge Functions + RLS)
 - **Zod** + **React Hook Form** quando form é complexo; `useState` direto no resto
 - **xlsx** para import Excel, parser próprio para CSV
@@ -26,15 +26,18 @@ Sem Redux/Zustand — estado local + `AuthContext` + queries diretas no Supabase
 ## Rotas (`app/`)
 
 ```
-/dashboard         Analytics + Email Manager (tabs)
-/campaigns         Overview de campanhas + [name] detail · aba Warmup por sender
-/import            Wizard CSV/Excel (upload → review → confirm)
+/dashboard         Home: respostas interessadas, números, campanhas, funil, negócios
+/inbox             Respostas por intenção: lista + conversa (?show=<filtro>&reply=<id>)
+/leads             Lista de leads: busca, filtros, seleção, envio
+/campaigns         Abas Results e Warm-up (por sender) · [name] detail
+/import            Wizard CSV/Excel (upload → review → save)
 /schedules         Agendamentos pontuais/recorrentes
 /sender-emails     Lista de caixas · [id] detail page
 /templates         Templates de email (com filtro por plataforma)
 /linkedin-table    Tabela de mensagens LinkedIn
-/search            Busca de leads via webhook
-/settings          Webhooks, LinkedIn, template base
+/search            "Find leads": busca de leads via webhook
+/settings          Webhooks, conta LinkedIn
+/more              Aba "More" do celular: o resto do menu, tema, conta
 /profile /pricing /terms /login /signup
 ```
 
@@ -120,44 +123,34 @@ Todas as tabelas em `public`, RLS via `auth.uid() = user_id`.
 ```
 components/
 ├── ui/              47 primitivas shadcn/ui
-├── AppLayout, Sidebar, Navbar, Logo, ThemeProvider
+├── AppLayout, Sidebar, TabBar, MobileHeader, AccountMenu, SignOutDialog, Logo, ThemeProvider
 
-├── dashboard/       EmailManagerTab, EmailTable, EmailDetailModal, EmailFilters,
-│                    KPICards, DispatchDialog, BulkActions, CompanyGroupRow,
-│                    CreateLeadDialog, ExpandableRow, Pagination
+├── shared/          Page (Page, PageHeader, Section, Panel), MetricStrip, StatusDot, FilterChips,
+│                    SelectionBar, RowMenu, BackLink, EmptyTable, ErrorMessage, ConfirmDeleteDialog,
+│                    AlertModal, ScreenSkeleton (+ RowsSkeleton), ScreenError, ChatMessageList
 
-├── sender-emails/   CreateSenderEmailDialog, SenderEmailListItem, SenderEmailSelect,
-│                    SenderEmailMultiSelect, SenderEmailDispatchBar, PlatformIndicator,
-│                    SenderEmailDetailHeader, SenderEmailKPICards,
-│                    SenderEmailDetailSkeleton, SenderEmailListSkeleton
+├── home/            InterestedReplies, WeeklyChart, CampaignSummary, Funnel, TopCompanies, Deals
+├── inbox/           ReplyList, Conversation
+├── leads/           LeadBrowser, LeadList, LeadFilterDialog
+├── dashboard/       EmailDetailModal, CreateLeadDialog, DispatchDialog, BulkActions   ← diálogos de lead
 
-├── campaigns/       CampaignList, CampaignListItem, CampaignTable, CampaignKPICards,
-│                    CampaignFilters, RenameCampaignDialog,
-│                    WarmupTab, WarmupCard, WarmupSettingsDialog   ← warm-up vive aqui hoje
+├── campaigns/       CampaignResults, CampaignList, RenameCampaignDialog,
+│                    WarmupTab, WarmupRow, WarmupSettingsDialog   ← warm-up vive aqui hoje
+├── sender-emails/   SenderEmailList, CreateSenderEmailDialog, SenderEmailSelect,
+│                    SenderEmailDispatchBar, PlatformIndicator
+├── schedules/       ScheduleList, ScheduleDetailModal, CreateScheduleDialog, CampaignLeadPicker,
+│                    DaySelector
+├── templates/       TemplateRow, TemplateFormDialog, TemplateDetailModal, TemplatePreview,
+│                    TemplatePlatformBadge
+├── import/          ImportStepper, ImportStepUpload/Review/Save, ImportNavigation, ImportTable (lg),
+│                    ImportList + EditRowDialog (celular), EditableCell, CampaignAssignBar
+├── linkedin-table/  LinkedInList, LinkedInFilterDialog, LinkedInDetailModal
+├── linkedin/        ConnectionStep (Settings). UploadStep, TemplateStep, CampaignSettingsStep sem uso
 
-├── schedules/       CreateScheduleDialog, ScheduleCardList, ScheduleTable,
-│                    ScheduleDetailModal, DeleteScheduleDialog, ScheduleKPICards,
-│                    ScheduleFilters, CampaignLeadPicker, DaySelector,
-│                    SchedulesPageSkeleton
-
-├── templates/       TemplateCard, TemplateFormDialog, TemplateDetailModal,
-│                    TemplatePreview, TemplatePlatformBadge
-
-├── analytics/       AnalyticsDashboard, AnalyticsKPICards, CampaignBarChart,
-│                    StatusPieChart, ClassificationPieChart, ConversionFunnel,
-│                    EmailsOverTimeChart, ProgressRing, TopCompaniesTable
-
-├── import/          ImportStepper, ImportStepUpload/Review/Confirm, PreviewTable,
-│                    EditableCell, ValidationWarnings, CampaignAssignBar, ImportStats
-
-├── linkedin-table/  LinkedInTable, LinkedInDetailModal, LinkedInKPICards,
-│                    LinkedInFilters, LinkedInBulkBar, LinkedInCompanyGroupRow
-├── linkedin/        ConnectionStep, UploadStep, TemplateStep, CampaignSettingsStep
-
-├── search/          SearchFormCard, SearchStatusBanner, SearchHowItWorks, SearchPageHeader
-├── settings/        WebhooksSection, FeedbackAlert, SectionHeader
-├── shared/          AlertModal, ConfirmDeleteDialog, ErrorMessage, PageError,
-│                    PageLoading, LoadingSpinner, EmailListTable, MiniSparkline, ChatMessageList
+├── search/ SearchForm · settings/ WebhooksSection · auth/ AuthShell, PasswordInput
+├── profile/         ProfileHeader, DetailRows, PlanSection, AppearanceSection
+├── pricing/         PricingCard, BillingToggle
+├── guest/           GuestMode, GuestBar, GuestTour, DemoToggle, SignInPrompt
 ```
 
 ---
@@ -170,9 +163,14 @@ components/
 - `useScheduleActions` — `saveSchedule` / `toggleStatus` / `deleteSchedule` com
   optimistic update + rollback no webhook (extraído da page em Apr/26)
 - `useTemplates` — CRUD + resolver default por plataforma
+- `useLeads` — todos os leads do usuário, paginando além do limite do PostgREST
+- `useLeadActions` — excluir um ou vários leads
+- `useReplies` — leads que responderam + o que foi feito com cada resposta (Inbox)
+- `usePipelineMetrics` — negócios por campanha (RPC `pipeline_metrics`)
 - `useEmailSelection` — multi-select com shift-click
-- `useAnalyticsData` — agregados para dashboard
-- `useLinkedInMessages`, `useSettings`, `useProfile`, `useInfiniteScroll`, `useSelection`, `use-toast`
+- `useIsDesktop` — breakpoint `lg` em JS, só para o que o CSS não resolve
+- `useReturnFocus` — devolve o foco ao fechar; já embutido em `Dialog`, `AlertDialog` e `Sheet`
+- `useLinkedInMessages`, `useSettings`, `useProfile`, `useGuest`, `useInfiniteScroll`, `useSelection`, `use-toast`
 
 ---
 
@@ -182,14 +180,22 @@ components/
 - `scheduleLogic.ts` — `resolveSelectedEmails`, `computeNextRunAt`, `isFutureRun`, `WEEKDAY_INDEX`
 - `scheduleWebhook.ts` — `triggerScheduleWebhook` (payload serializado único)
 - `scheduleDates.ts` — parse local date
+- `scheduleText.ts` — textos de horário e recorrência
 - `resolveTemplate.ts` — escolhe template default por sender.platform
-- `autoRouting.ts` — distribuição round-robin entre senders
+- `dispatch.ts` — divide os leads entre plataformas e caixas (round-robin) e monta `dispatches[]`.
+  `autoRouting.ts` faz algo parecido e está sem uso
+- `navigation.ts` — itens do menu lateral, da barra de abas, da tela More e do tour
+- `statusTone.ts` — nome e cor de cada status (lead, LinkedIn, negócio, sender, schedule)
+- `outreachStats.ts` (Home) / `leadStats.ts` (campanhas e senders) — agregados num só loop.
+  "Sent" = tudo que saiu; "Opened" inclui quem respondeu
+- `leadFilters.ts` / `linkedInFilters.ts` — filtro + contagem por status num só loop
+- `replyClassifier.ts` — intenção da resposta · `replyDate.ts` — data da resposta
 - `warmupRecommendations.ts` — `WARMUP_LIMITS`, `classifyDailyLimit`
 - `importParser.ts` — XLSX/CSV parser com size+row caps, formula-injection defang, email RFC check
 - `csvParser.ts` — fallback CSV puro
 - `validateWebhookUrl.ts` — guard de SSRF para URLs vindas do user (server-side)
-- `groupEmailsByCompany`, `groupLinkedInByCompany` — agrupamento
-- `formatDate`, `sparkline`, `utils` (cn)
+- `landingPath.ts` — whitelist de caminhos internos. Rota nova entra aqui
+- `formatDate`, `storage` (localStorage seguro), `utils` (cn)
 
 ---
 
@@ -204,21 +210,21 @@ components/
 
 ### Leads
 
-- "Leads" vivem em `emails` — **não há** página dedicada de leads.
+- "Leads" vivem em `emails`. A página é `/leads`, em lista simples (sem agrupar por empresa).
 - Import (CSV/Excel) é o caminho padrão para criar leads.
-- Manager fica em `/dashboard` → aba Email Manager.
+- `LeadBrowser` é a lista de leads em todo lugar: `/leads`, detalhe da campanha e da caixa de envio.
 
 ### Dispatch flow
 
-1. Usuário seleciona leads + remetente(s) no dashboard/campaign detail
-2. `DispatchDialog` (bulk) ou `SenderEmailDispatchBar` (single sender) monta o payload
+1. Usuário seleciona leads em `/leads`, na campanha ou na caixa de envio
+2. `DispatchDialog` (várias caixas, via `lib/dispatch.ts`) ou `SenderEmailDispatchBar` (uma só) monta o payload
 3. POST para `NEXT_PUBLIC_WEBHOOK_N8N` (ou `settings.webhook_url` do usuário)
 4. Payload tem **dispatches[]** com `{ sender_email, platform, emails[] }` + campos legacy flat
 5. Optimistic update em `emails.sender_email_id` e `dispatch_platform`
 
 ### Warmup flow
 
-1. Usuário ativa warmup por sender em `/campaigns` (aba Warmup) — config em `sender_warmups`
+1. Usuário ativa warmup por sender em `/campaigns` (aba Warm-up) — config em `sender_warmups`
 2. N8N, antes de cada envio de warmup, chama edge function `warmup-budget`
 3. Se `remaining > 0`, N8N dispara e grava em `email_warmup_interactions` (`interaction_type='sent'`)
 4. `useSenderWarmups` auto-pausa se `bounceRatePct > bounce_threshold_pct` (min 10 envios na janela)
@@ -236,12 +242,39 @@ Quem não tem sessão entra em todas as telas; o login só é pedido ao criar, a
 - **Dados fictícios:** `lib/guest/demoData.ts`. O botão "Show demo data" vale por tela (1º segmento da URL).
   Tabela ou RPC nova precisa entrar em `getDemoTables` / `runDemoRpc`; método novo do query builder,
   em `GuestQuery`.
-- **Tour:** driver.js em `components/guest/GuestTour.tsx`. Os textos das abas vêm de `lib/navigation.ts`,
-  que também alimenta a sidebar.
+- **Tour:** driver.js em `components/guest/GuestTour.tsx`. Os textos vêm de `lib/navigation.ts`.
+  No computador passa por todos os itens do menu; abaixo de `lg`, só pelas 5 abas.
+- **Link entre telas:** chame `carryDemoTo("<tela>")` no `onClick`, senão quem está vendo os dados de
+  demonstração chega numa tela vazia.
 - **Segurança:** o middleware não bloqueia rotas, só tira quem já tem login de `/login` e `/signup`.
   Quem protege os dados é o RLS e o `auth.getUser()` de cada rota em `app/api/`.
 - **Sessão perdida não vira visitante:** `AuthContext` manda para `/login`, em todas as abas, até a pessoa
   entrar de novo ou escolher "Explore without an account".
+
+### Visual e layout (redesign de dez/2026)
+
+Calmo e com cara de app: um azul só, poucas linhas, sem cartão colorido nem animação de entrada.
+
+- **Navegação:** `lib/navigation.ts`. De `lg` (1024px) para cima, `Sidebar`; abaixo, `TabBar` com 5 abas.
+  O que não é aba fica em `/more`. Não há gaveta.
+- **Rolagem:** só o painel do `AppLayout` rola, em qualquer tamanho. A página nunca rola para os lados.
+- **Toda tela** usa `Page`, `PageHeader`, `Section` e `Panel` (`components/shared/Page.tsx`). `Panel` são
+  linhas divididas por fio: painel branco no celular, direto na página no computador. Use um `Panel` em vez
+  de uma pilha de cartões.
+- **Peças prontas:** números em `MetricStrip`; status em `StatusDot` (ponto + nome), com os mapas de
+  `lib/statusTone.ts`; filtro de uma escolha em `FilterChips`; ações de linha em `RowMenu`; seleção em
+  `SelectionBar`, depois da lista, num `sticky bottom-3`.
+- **Cores:** só os tokens de `app/globals.css`, nunca `sky-500` etc. Texto e ícone azuis usam `link`, não
+  `primary`; texto vermelho usa `danger`, não `destructive`. Pontos: `good`, `warn`, `bad`, `info`, `idle`.
+- **Diálogos** sobem da parte de baixo abaixo de `sm`. Formulário longo:
+  `flex flex-col overflow-hidden max-sm:h-[92dvh]`, com o botão principal fixo no fim.
+- **Avisos (Sonner)** ficam no topo no celular, para não cobrir as abas nem o botão dos diálogos.
+- **Tela vazia** diz de onde vêm os dados. "Clear the filters" só quando existe filtro.
+- **Toque:** alvos de 44px abaixo de `lg`; nada aparece só no hover.
+- **Textos** em inglês, curtos, com maiúscula só no começo.
+- **`loading.tsx` e `error.tsx`** de cada rota só reexportam `ScreenSkeleton` e `ScreenError`
+  (login, signup e terms usam o `app/loading.tsx`).
+- **Conferir em 360, 390, 1024 e 1440px**, nos dois temas, com e sem os dados de demonstração.
 
 ---
 
@@ -274,11 +307,10 @@ Quando uma page passa de ~300 linhas, extrair:
 1. **Lógica pura** → `lib/<feature>Logic.ts` (computações, reducers, resolvers)
 2. **I/O async** → `lib/<feature>Webhook.ts` ou similar
 3. **Mutations com estado** → `hooks/use<Feature>Actions.ts` (optimistic update + rollback)
-4. **Skeletons grandes** → componente próprio (`<Feature>PageSkeleton.tsx`)
-5. **Header/KPIs/filters** → componentes memoizados (`React.memo` + config em module-level)
-6. **Single-pass filter** com `useMemo` — evitar `.filter().filter().filter()` encadeados
+4. **Header, números, filtros, skeleton** → as peças de `components/shared/`, não componentes novos por tela
+5. **Single-pass filter** com `useMemo` — evitar `.filter().filter().filter()` encadeados
 
-Exemplos: `useScheduleActions`, `SenderEmailKPICards` (com `computeEmailStats`).
+Exemplos: `useScheduleActions`, `lib/leadFilters.ts` + `LeadBrowser`.
 
 ### Performance
 
@@ -287,13 +319,12 @@ Exemplos: `useScheduleActions`, `SenderEmailKPICards` (com `computeEmailStats`).
 - Config de KPIs/colunas em module-level, **nunca** recriar no render
 - Comparações de data em `.getTime()` (number), não `Date < Date`
 - Pré-agrupar (`Map<key, T[]>`) antes de loops N×M (ex: `resolveSelectedEmails`)
-- **Single-pass filter** com short-circuit por flag (ver `EmailManagerTab.filteredEmails`)
+- **Single-pass filter** com short-circuit (ver `filterLeads` em `lib/leadFilters.ts`)
   em vez de `.filter().filter()...` em sequência
-- **Single-pass aggregate** quando precisa de N agregações da mesma lista — popular N buckets
-  num for loop só, depois derivar contagens e sparklines deles (ver `KPICards`)
-- **Lazy-load tabs/charts pesados** com `next/dynamic` + `ssr: false` (ver `app/dashboard/page.tsx`
-  importando `AnalyticsDashboard` e `EmailManagerTab` dinamicamente)
-- **Recharts pesa muito**: qualquer page nova com gráficos deve carregar via dynamic import.
+- **Single-pass aggregate** quando precisa de N agregações da mesma lista: um loop só preenche todos os
+  contadores (ver `computeOutreachStats` em `lib/outreachStats.ts`)
+- **Listas longas** renderizam aos poucos com `useInfiniteScroll` (ver `LeadList`)
+- **Componente pesado** (biblioteca grande) entra com `next/dynamic` + `ssr: false` (ver `GuestMode.tsx`)
 
 ---
 

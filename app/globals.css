@@ -6,71 +6,71 @@
 
 @layer base {
   :root {
-    --background: 220 14% 95%;
-    --foreground: 222 47% 11%;
+    --background: 218 22% 96%;
+    --foreground: 218 45% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 218 45% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 225 70% 55%;
+    --popover-foreground: 218 45% 11%;
+    --primary: 227 66% 52%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 14% 90%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 220 14% 92%;
-    --muted-foreground: 220 9% 46%;
-    --accent: 220 14% 92%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 220 13% 88%;
-    --input: 220 13% 88%;
-    --ring: 225 70% 55%;
-    --dialog: 220 16% 93%;
-    --dialog-foreground: 222 47% 11%;
-    --chart-1: 225 70% 55%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
-    --radius: 0.5rem;
-    --sidebar: 220 12% 92%;
-    --sidebar-foreground: 222 47% 11%;
-    --sidebar-muted: 220 9% 38%;
-    --sidebar-accent: 220 12% 89%;
-    --sidebar-border: 220 12% 84%;
+    --link: 227 66% 52%;
+    --secondary: 217 22% 93%;
+    --secondary-foreground: 218 45% 11%;
+    --muted: 217 22% 93%;
+    --muted-foreground: 219 14% 39%;
+    --accent: 217 22% 93%;
+    --accent-foreground: 218 45% 11%;
+    --highlight: 224 78% 95%;
+    --destructive: 3 62% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --danger: 3 62% 45%;
+    --border: 216 22% 91%;
+    --input: 217 18% 80%;
+    --ring: 227 66% 52%;
+    --dialog: 0 0% 100%;
+    --dialog-foreground: 218 45% 11%;
+    --good: 156 64% 34%;
+    --warn: 38 76% 45%;
+    --bad: 4 57% 53%;
+    --info: 227 75% 64%;
+    --idle: 218 14% 60%;
+    --chart: 227 66% 52%;
+    --chart-soft: 226 76% 85%;
+    --radius: 0.75rem;
   }
   .dark {
-    --background: 0 0% 12%;
-    --foreground: 0 0% 95%;
-    --card: 0 0% 15%;
-    --card-foreground: 0 0% 95%;
-    --popover: 0 0% 12%;
-    --popover-foreground: 0 0% 95%;
-    --primary: 225 60% 55%;
+    --background: 218 39% 7%;
+    --foreground: 217 30% 95%;
+    --card: 218 33% 11%;
+    --card-foreground: 217 30% 95%;
+    --popover: 218 30% 14%;
+    --popover-foreground: 217 30% 95%;
+    --primary: 228 69% 57%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 22%;
-    --secondary-foreground: 0 0% 95%;
-    --muted: 0 0% 22%;
-    --muted-foreground: 0 0% 70%;
-    --accent: 0 0% 22%;
-    --accent-foreground: 0 0% 95%;
-    --destructive: 0 62.8% 40%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 26%;
-    --input: 0 0% 26%;
-    --ring: 225 60% 55%;
-    --dialog: 0 0% 16%;
-    --dialog-foreground: 0 0% 95%;
-    --chart-1: 225 70% 55%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
-    --sidebar: 222 47% 6%;
-    --sidebar-foreground: 214 32% 91%;
-    --sidebar-muted: 217 19% 62%;
-    --sidebar-accent: 222 44% 11%;
-    --sidebar-border: 222 30% 15%;
+    --link: 227 100% 79%;
+    --secondary: 218 28% 18%;
+    --secondary-foreground: 217 30% 95%;
+    --muted: 218 28% 18%;
+    --muted-foreground: 217 17% 67%;
+    --accent: 218 28% 18%;
+    --accent-foreground: 217 30% 95%;
+    --highlight: 225 44% 20%;
+    --destructive: 3 55% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --danger: 4 85% 75%;
+    --border: 218 26% 18%;
+    --input: 218 22% 30%;
+    --ring: 227 100% 79%;
+    --dialog: 218 30% 14%;
+    --dialog-foreground: 217 30% 95%;
+    --good: 156 55% 44%;
+    --warn: 38 80% 55%;
+    --bad: 4 70% 62%;
+    --info: 227 85% 70%;
+    --idle: 218 14% 55%;
+    --chart: 228 69% 60%;
+    --chart-soft: 225 46% 37%;
   }
 }
 
@@ -78,125 +78,25 @@
   * {
     @apply border-border;
   }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--input)) transparent;
+  }
   body {
     @apply bg-background text-foreground;
   }
+  a,
+  button,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
+  }
 }
 
-/* Dashboard card animations */
 @layer utilities {
-  .animate-fade-up {
-    animation: fade-up 0.5s ease-out both;
-  }
-  .animate-fade-in {
-    animation: fade-in 0.4s ease-out both;
-  }
-  .animate-scale-in {
-    animation: scale-in 0.4s ease-out both;
-  }
-  .animate-slide-in-right {
-    animation: slide-in-right 0.5s ease-out both;
-  }
-  .animate-progress-ring {
-    animation: progress-ring 1s ease-out both;
-  }
-  .stagger-1 { animation-delay: 50ms; }
-  .stagger-2 { animation-delay: 100ms; }
-  .stagger-3 { animation-delay: 150ms; }
-  .stagger-4 { animation-delay: 200ms; }
-  .stagger-5 { animation-delay: 250ms; }
-  .stagger-6 { animation-delay: 300ms; }
-  .stagger-7 { animation-delay: 350ms; }
-  .stagger-8 { animation-delay: 400ms; }
-
-  .card-hover {
-    @apply transition-all duration-300 ease-out;
-  }
-  .card-hover:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px -5px rgba(0,0,0,0.1), 0 4px 10px -5px rgba(0,0,0,0.04);
-  }
-  .dark .card-hover:hover {
-    box-shadow: 0 8px 25px -5px rgba(0,0,0,0.3), 0 4px 10px -5px rgba(0,0,0,0.2);
-  }
-
-  .glow-hover {
-    @apply transition-all duration-300;
-  }
-  .glow-hover::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    pointer-events: none;
-  }
-  .glow-hover:hover::after {
-    opacity: 1;
-  }
-
-  .sparkline-hover .recharts-surface {
-    transition: opacity 0.3s ease;
-    opacity: 0.7;
-  }
-  .sparkline-hover:hover .recharts-surface {
-    opacity: 1;
-  }
-
-  /* Subtle lift hover for cards/items */
-  .hover-lift {
-    @apply transition-all duration-300 ease-out;
-  }
-  .hover-lift:hover {
-    transform: translateY(-2px);
-    box-shadow:
-      0 4px 20px -4px rgba(0, 0, 0, 0.08),
-      0 2px 8px -2px rgba(0, 0, 0, 0.04);
-  }
-  .dark .hover-lift:hover {
-    box-shadow:
-      0 4px 20px -4px rgba(0, 0, 0, 0.35),
-      0 2px 8px -2px rgba(0, 0, 0, 0.2);
-  }
-
-  /* Slide-up entrance for list items (staggered via style) */
-  .animate-list-item {
-    animation: list-item-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  /* Subtle slide for sections */
-  .animate-section {
-    animation: section-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  /* Smooth number count-in feel */
-  .animate-value {
-    animation: value-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  /* Table row subtle entrance */
-  .animate-row {
-    animation: row-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  /* Hover glow border */
-  .hover-glow {
-    @apply transition-all duration-300 ease-out;
-  }
-  .hover-glow:hover {
-    border-color: hsl(var(--primary) / 0.25);
-    box-shadow:
-      0 0 0 1px hsl(var(--primary) / 0.06),
-      0 4px 16px -4px hsl(var(--primary) / 0.1);
-  }
-  .dark .hover-glow:hover {
-    border-color: hsl(var(--primary) / 0.3);
-    box-shadow:
-      0 0 0 1px hsl(var(--primary) / 0.08),
-      0 4px 16px -4px hsl(var(--primary) / 0.15);
-  }
-
   /* Rendered email template HTML */
   .template-preview-body p {
     margin: 0 0 0.75em;
@@ -226,91 +126,15 @@
   }
 }
 
-@keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
+/* iPhones zoom into fields with text under 16px, and stay zoomed. Only iOS supports this property. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 1023px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes scale-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes slide-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes list-item-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes section-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes value-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes row-in {
-  from {
-    opacity: 0;
-    transform: translateX(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes progress-ring {
-  from { stroke-dashoffset: var(--ring-circumference, 283); }
-  to { stroke-dashoffset: var(--ring-offset, 0); }
 }
 
 /* Guest tour (driver.js), in the app's own colors. */
@@ -373,6 +197,12 @@
 }
 .guest-tour .driver-popover-arrow-side-bottom {
   border-top-color: transparent;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}
+/* On phones the popover doesn't fit beside the menu, so it goes above or below the link. */
+.guest-tour .driver-popover-arrow-side-top {
+  border-bottom-color: transparent;
   border-left-color: transparent;
   border-right-color: transparent;
 }

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export function Navbar() {
-  const { user, signOut } = useAuth();
+  const { user, isGuest, signOut } = useAuth();
   const router = useRouter();
 
   const handleSignOut = async () => {
@@ -24,7 +24,7 @@ export function Navbar() {
     router.push("/login");
   };
 
-  if (!user) {
+  if (!user || isGuest) {
     return null;
   }
 

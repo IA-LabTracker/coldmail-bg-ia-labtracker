@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { Settings } from "@/types";
 
 export type FeedbackMessage = { type: "success" | "error"; text: string } | null;
@@ -127,7 +128,7 @@ export function useSettings() {
   }, [user, fetchLinkedInAccount, form]);
 
   const onSubmit = async (values: SettingsFormValues) => {
-    if (!user || !settings) return;
+    if (!user || !settings || !requireAccount()) return;
     setFeedback(null);
     try {
       const { error } = await supabase

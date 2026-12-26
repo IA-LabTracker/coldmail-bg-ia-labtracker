@@ -10,6 +10,7 @@ import {
   SenderEmail,
   WeekDay,
 } from "@/types";
+import { requireAccount } from "@/lib/guest/store";
 import { parseScheduleDateLocal } from "@/lib/scheduleDates";
 import {
   Dialog,
@@ -162,7 +163,8 @@ export function CreateScheduleDialog({
   }, [name, selections, type, scheduledDate, recurringDays]);
 
   const handleSubmit = () => {
-    if (!isValid) return;
+    // Checked here and not only in `onSave`, so guests keep what they filled in.
+    if (!isValid || !requireAccount()) return;
 
     onSave({
       name: name.trim(),

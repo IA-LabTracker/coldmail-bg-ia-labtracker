@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Email } from "@/types";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { formatDate, formatDateOnly } from "@/lib/formatDate";
 import {
   Dialog,
@@ -101,6 +102,7 @@ export function EmailDetailModal({ email, senderEmails = [], open, onOpenChange,
   if (!email) return null;
 
   const onSubmit = async (values: EditFormValues) => {
+    if (!requireAccount()) return;
     try {
       const dealStatus = values.deal_status === "none" ? null : values.deal_status;
       const dealValueParsed = values.deal_value ? Number(values.deal_value) : null;

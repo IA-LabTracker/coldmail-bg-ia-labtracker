@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { useAuth } from "@/contexts/AuthContext";
 import { SenderWarmup } from "@/types";
 
@@ -246,7 +247,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
 
   const setEnabled = useCallback(
     async (senderEmailId: string, enabled: boolean) => {
-      if (!user) return;
+      if (!user || !requireAccount()) return;
       const existing = warmups.find((w) => w.sender_email_id === senderEmailId);
       const now = new Date().toISOString();
 
@@ -303,7 +304,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
 
   const updateSettings = useCallback(
     async (senderEmailId: string, updates: WarmupSettingsInput) => {
-      if (!user) return;
+      if (!user || !requireAccount()) return;
       const existing = warmups.find((w) => w.sender_email_id === senderEmailId);
       const now = new Date().toISOString();
 
@@ -350,7 +351,7 @@ export function useSenderWarmups(windowHoursDefault = 24) {
 
   const resetProgress = useCallback(
     async (senderEmailId: string) => {
-      if (!user) return;
+      if (!user || !requireAccount()) return;
       const existing = warmups.find((w) => w.sender_email_id === senderEmailId);
       if (!existing) return;
       const now = new Date().toISOString();

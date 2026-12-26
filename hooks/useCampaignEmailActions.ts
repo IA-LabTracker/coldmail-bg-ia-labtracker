@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import type { Email } from "@/types";
 
 interface UseCampaignEmailActionsArgs {
@@ -17,6 +18,7 @@ export function useCampaignEmailActions({
 }: UseCampaignEmailActionsArgs) {
   const deleteOne = useCallback(
     async (email: Email) => {
+      if (!requireAccount()) return;
       try {
         const { error } = await supabase.from("emails").delete().eq("id", email.id);
         if (error) throw error;
@@ -30,7 +32,7 @@ export function useCampaignEmailActions({
 
   const deleteMany = useCallback(
     async (ids: Set<string>) => {
-      if (ids.size === 0) return;
+      if (ids.size === 0 || !requireAccount()) return;
       try {
         const idArray = Array.from(ids);
         const { error } = await supabase.from("emails").delete().in("id", idArray);

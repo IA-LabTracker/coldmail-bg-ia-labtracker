@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { LinkedInMessage } from "@/types";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { formatDate, formatDateOnly } from "@/lib/formatDate";
 import {
   Dialog,
@@ -145,6 +146,7 @@ export function LinkedInDetailModal({
   const fullName = `${message.first_name} ${message.last_name}`.trim();
 
   const onSubmit = async (values: EditFormValues) => {
+    if (!requireAccount()) return;
     try {
       const { error: updateError } = await supabase
         .from("linkedin_messages")

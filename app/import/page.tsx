@@ -3,7 +3,9 @@
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGuest } from "@/hooks/useGuest";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { ImportRow, ImportValidation, ImportStatus } from "@/types";
 import { AppLayout } from "@/components/AppLayout";
 import { ImportPageHeader } from "@/components/import/ImportPageHeader";
@@ -36,6 +38,7 @@ const slideVariants = {
 
 export default function ImportPage() {
   const { user } = useAuth();
+  const { isDemo } = useGuest();
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
   const [file, setFile] = useState<File | null>(null);
@@ -111,6 +114,20 @@ export default function ImportPage() {
     }
   }, []);
 
+  // Demo data for this screen is a sample file, opened at the review step.
+  useEffect(() => {
+    if (!isDemo) return;
+    let cancelled = false;
+    import("@/lib/guest/demoData").then(async ({ buildDemoImportFile }) => {
+      if (cancelled) return;
+      await handleFileSelected(buildDemoImportFile());
+      if (!cancelled) setStep(1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemo, handleFileSelected]);
+
   const handleClear = useCallback(() => {
     setFile(null);
     setRows([]);
@@ -178,7 +195,7 @@ export default function ImportPage() {
   }, []);
 
   const handleImport = useCallback(async () => {
-    if (!user) return;
+    if (!user || !requireAccount()) return;
 
     if (rowsWithoutCampaign > 0 && !defaultCampaign.trim()) {
       toast.error(

@@ -12,6 +12,7 @@ import {
 import { useTemplates } from "@/hooks/useTemplates";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,6 +71,7 @@ export default function SenderEmailsPage() {
   const [zapmailSyncing, setZapmailSyncing] = useState(false);
 
   const handleZapmailSync = useCallback(async () => {
+    if (!requireAccount()) return;
     setZapmailSyncing(true);
     try {
       const {

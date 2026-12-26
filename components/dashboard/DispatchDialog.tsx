@@ -4,6 +4,7 @@ import { useState, useMemo, useCallback, useRef } from "react";
 import axios from "axios";
 import { Email, SenderEmail } from "@/types";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PlatformIndicator } from "@/components/sender-emails/PlatformIndicator";
 import {
@@ -232,6 +233,7 @@ export function DispatchDialog({
 
   // --- Dispatch ---
   const handleDispatch = async () => {
+    if (!requireAccount()) return;
     if (summary.unassigned > 0) {
       toast.error(`${summary.unassigned} lead(s) without an assigned platform.`);
       return;

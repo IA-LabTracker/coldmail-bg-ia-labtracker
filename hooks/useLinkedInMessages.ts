@@ -4,6 +4,7 @@ import { useState, useCallback, useMemo, useEffect } from "react";
 import { DateRange } from "react-day-picker";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { LinkedInMessage } from "@/types";
 import { KPIFilter } from "@/components/dashboard/KPICards";
 import { groupLinkedInByCompany } from "@/lib/groupLinkedInByCompany";
@@ -129,7 +130,7 @@ export function useLinkedInMessages() {
   }, []);
 
   const handleConfirmDelete = useCallback(async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !requireAccount()) return;
     try {
       const { error: deleteError } = await supabase
         .from("linkedin_messages")
@@ -146,6 +147,7 @@ export function useLinkedInMessages() {
   }, [deleteTarget]);
 
   const handleConfirmBulkDelete = useCallback(async () => {
+    if (!requireAccount()) return;
     try {
       const ids = Array.from(selectedIds);
       const { error: deleteError } = await supabase

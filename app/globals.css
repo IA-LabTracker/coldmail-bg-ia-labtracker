@@ -312,3 +312,67 @@
   from { stroke-dashoffset: var(--ring-circumference, 283); }
   to { stroke-dashoffset: var(--ring-offset, 0); }
 }
+
+/* Guest tour (driver.js), in the app's own colors. */
+.driver-popover.guest-tour {
+  font-family: inherit;
+  max-width: 320px;
+  padding: 1.25rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: calc(var(--radius) + 2px);
+  background-color: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+}
+.guest-tour .driver-popover-title {
+  padding-right: 1.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.guest-tour .driver-popover-description,
+.guest-tour .driver-popover-progress-text {
+  color: hsl(var(--muted-foreground));
+}
+.guest-tour .driver-popover-close-btn {
+  color: hsl(var(--muted-foreground));
+}
+.guest-tour .driver-popover-close-btn:hover,
+.guest-tour .driver-popover-close-btn:focus-visible {
+  color: hsl(var(--popover-foreground));
+}
+.guest-tour .driver-popover-footer-btn {
+  padding: 0.375rem 0.75rem;
+  border-color: hsl(var(--border));
+  border-radius: calc(var(--radius) - 2px);
+  background-color: transparent;
+  color: hsl(var(--popover-foreground));
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.guest-tour .driver-popover-footer-btn:hover,
+.guest-tour .driver-popover-footer-btn:focus-visible {
+  background-color: hsl(var(--accent));
+}
+.guest-tour .driver-popover-next-btn,
+.guest-tour .driver-popover-next-btn:hover,
+.guest-tour .driver-popover-next-btn:focus-visible {
+  border-color: hsl(var(--primary));
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+.guest-tour button:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.guest-tour .driver-popover-arrow {
+  border-color: hsl(var(--popover));
+}
+.guest-tour .driver-popover-arrow-side-right {
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+}
+.guest-tour .driver-popover-arrow-side-bottom {
+  border-top-color: transparent;
+  border-left-color: transparent;
+  border-right-color: transparent;
+}

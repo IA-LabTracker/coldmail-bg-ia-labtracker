@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { requireAccount } from "@/lib/guest/store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -86,7 +87,7 @@ function getStatusConfig(status: string) {
 }
 
 export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepProps) {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [accounts, setAccounts] = useState<LinkedInAccount[]>([]);
@@ -97,6 +98,14 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
 
     setLoadingAccounts(true);
     try {
+      if (isGuest) {
+        const { data } = await supabase.from("linkedin_accounts").select("*");
+        const demoAccounts: LinkedInAccount[] = data ?? [];
+        setAccounts(demoAccounts);
+        if (!accountId && demoAccounts.length > 0) onAccountIdChange(demoAccounts[0].account_id);
+        return;
+      }
+
       const {
         data: { session },
       } = await supabase.auth.getSession();
@@ -125,13 +134,14 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
     } finally {
       setLoadingAccounts(false);
     }
-  }, [user, accountId, onAccountIdChange]);
+  }, [user, isGuest, accountId, onAccountIdChange]);
 
   useEffect(() => {
     fetchAccounts();
   }, [fetchAccounts]);
 
   const handleConnect = async () => {
+    if (!requireAccount()) return;
     setLoading(true);
     setError("");
 
@@ -170,7 +180,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
   };
 
   const handleDisconnect = async (targetAccountId: string) => {
-    if (!user) return;
+    if (!user || !requireAccount()) return;
 
     setLoading(true);
     setError("");
@@ -306,6 +316,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
                     <div className="flex items-center gap-2">
                       {!isSelected && (
                         <Button
+                          type="button"
                           onClick={() => onAccountIdChange(account.account_id)}
                           variant="outline"
                           size="sm"
@@ -316,6 +327,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
                       )}
                       {isSelected && (
                         <Button
+                          type="button"
                           onClick={() => handleDisconnect(account.account_id)}
                           disabled={loading}
                           variant="ghost"
@@ -341,6 +353,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
 
         <div className="flex items-center gap-2">
           <Button
+            type="button"
             onClick={handleConnect}
             disabled={loading}
             variant={activeAccounts.length > 0 ? "outline" : "default"}
@@ -352,6 +365,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
           </Button>
           {accounts.length > 0 && (
             <Button
+              type="button"
               onClick={fetchAccounts}
               variant="outline"
               size="sm"

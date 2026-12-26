@@ -1,29 +1,27 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
+import type { Subscription } from "@/types";
 
 export interface PricingPlan {
+  id: Subscription["plan"];
   name: string;
   description: string;
   monthlyPrice: number;
   yearlyPrice: number;
   features: { text: string; highlight?: boolean }[];
   popular?: boolean;
-  cta: string;
 }
 
 interface PricingCardProps {
   plan: PricingPlan;
   isYearly: boolean;
+  /** The button below the price. */
+  action: React.ReactNode;
 }
 
-export function PricingCard({ plan, isYearly }: PricingCardProps) {
-  const router = useRouter();
-  const { isGuest } = useAuth();
+export function PricingCard({ plan, isYearly, action }: PricingCardProps) {
   const price = isYearly ? plan.yearlyPrice : plan.monthlyPrice;
   const savedPerYear = (plan.monthlyPrice - plan.yearlyPrice) * 12;
 
@@ -46,20 +44,17 @@ export function PricingCard({ plan, isYearly }: PricingCardProps) {
       <div>
         <p className="text-4xl font-bold tracking-[-0.03em]">
           ${price}
-          <span className="text-base font-normal tracking-normal text-muted-foreground"> a month</span>
+          <span className="text-base font-normal tracking-normal text-muted-foreground">
+            {" "}
+            a month
+          </span>
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
           {isYearly ? `Billed yearly. You save $${savedPerYear} a year.` : "Billed monthly."}
         </p>
       </div>
 
-      <Button
-        size="lg"
-        variant={plan.popular ? "default" : "outline"}
-        onClick={isGuest ? () => router.push("/signup") : undefined}
-      >
-        {plan.cta}
-      </Button>
+      {action}
 
       <ul className="space-y-2.5">
         {plan.features.map((feature) => (

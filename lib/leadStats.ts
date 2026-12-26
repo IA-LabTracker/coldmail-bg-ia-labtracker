@@ -49,6 +49,22 @@ export interface CampaignGroup extends LeadStats {
 /** Stands for the leads without a campaign. Schedules save it, so it can't change. */
 export const NO_CAMPAIGN = "No Campaign";
 
+interface CampaignQuery {
+  eq(column: string, value: string): unknown;
+  or(filters: string): unknown;
+}
+
+/** Narrows a query on `emails` to one campaign, or to the group of leads without one. */
+export function inCampaign<Q>(query: Q, name: string): Q {
+  // Checking `Q` against Supabase's builder types is too deep for TypeScript.
+  const emails = query as unknown as CampaignQuery;
+  const narrowed =
+    name === NO_CAMPAIGN
+      ? emails.or(`campaign_name.is.null,campaign_name.eq.,campaign_name.eq.${NO_CAMPAIGN}`)
+      : emails.eq("campaign_name", name);
+  return narrowed as Q;
+}
+
 export function groupByCampaign(emails: Email[]): CampaignGroup[] {
   const leadsByName = new Map<string, Email[]>();
   for (const email of emails) {

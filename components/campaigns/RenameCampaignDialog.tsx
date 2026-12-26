@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
+import { NO_CAMPAIGN, inCampaign } from "@/lib/leadStats";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   Dialog,
@@ -32,12 +33,13 @@ export function RenameCampaignDialog({
   onRenamed,
 }: RenameCampaignDialogProps) {
   const { user } = useAuth();
-  const [name, setName] = useState(currentName);
+  const isUnnamed = currentName === NO_CAMPAIGN;
+  const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (open) setName(currentName);
-  }, [open, currentName]);
+    if (open) setName(isUnnamed ? "" : currentName);
+  }, [open, currentName, isUnnamed]);
 
   const trimmed = name.trim();
   const canSave = !!trimmed && trimmed !== currentName && !saving;
@@ -46,11 +48,10 @@ export function RenameCampaignDialog({
     if (!user || !canSave || !requireAccount()) return;
     setSaving(true);
 
-    const { error: checkError, count } = await supabase
-      .from("emails")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .eq("campaign_name", trimmed);
+    const { error: checkError, count } = await inCampaign(
+      supabase.from("emails").select("id", { count: "exact", head: true }).eq("user_id", user.id),
+      trimmed,
+    );
 
     if (checkError) {
       toast.error(checkError.message);
@@ -64,11 +65,10 @@ export function RenameCampaignDialog({
       return;
     }
 
-    const { error: updateError } = await supabase
-      .from("emails")
-      .update({ campaign_name: trimmed })
-      .eq("user_id", user.id)
-      .eq("campaign_name", currentName);
+    const { error: updateError } = await inCampaign(
+      supabase.from("emails").update({ campaign_name: trimmed }).eq("user_id", user.id),
+      currentName,
+    );
 
     if (updateError) {
       toast.error(updateError.message);
@@ -76,7 +76,7 @@ export function RenameCampaignDialog({
       return;
     }
 
-    toast.success("Campaign renamed");
+    toast.success(isUnnamed ? "Campaign named" : "Campaign renamed");
     onRenamed(trimmed);
     onOpenChange(false);
     setSaving(false);
@@ -86,8 +86,12 @@ export function RenameCampaignDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Rename campaign</DialogTitle>
-          <DialogDescription>Every lead in it moves to the new name.</DialogDescription>
+          <DialogTitle>{isUnnamed ? "Name this campaign" : "Rename campaign"}</DialogTitle>
+          <DialogDescription>
+            {isUnnamed
+              ? "These leads have no campaign yet. They all go into this one."
+              : "Every lead in it moves to the new name."}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-2">
@@ -112,7 +116,7 @@ export function RenameCampaignDialog({
           </Button>
           <Button onClick={handleSave} disabled={!canSave}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Rename
+            {isUnnamed ? "Save" : "Rename"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -6,7 +6,7 @@ import { RenameCampaignDialog } from "@/components/campaigns/RenameCampaignDialo
 import { Panel } from "@/components/shared/Page";
 import { RowMenu } from "@/components/shared/RowMenu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { CampaignGroup, percent } from "@/lib/leadStats";
+import { CampaignGroup, NO_CAMPAIGN, percent } from "@/lib/leadStats";
 import { cn } from "@/lib/utils";
 
 interface CampaignListProps {
@@ -98,7 +98,7 @@ export function CampaignList({ campaigns, onRenamed }: CampaignListProps) {
                   setRenameOpen(true);
                 }}
               >
-                Rename
+                {campaign.name === NO_CAMPAIGN ? "Name this campaign" : "Rename"}
               </DropdownMenuItem>
             </RowMenu>
           </div>

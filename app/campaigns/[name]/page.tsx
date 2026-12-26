@@ -10,7 +10,7 @@ import { MetricStrip } from "@/components/shared/MetricStrip";
 import { Page, PageHeader } from "@/components/shared/Page";
 import { RowsSkeleton } from "@/components/shared/ScreenSkeleton";
 import { useAuth } from "@/contexts/AuthContext";
-import { computeLeadStats, percent } from "@/lib/leadStats";
+import { computeLeadStats, inCampaign, percent } from "@/lib/leadStats";
 import { supabase } from "@/lib/supabase";
 import type { Email } from "@/types";
 
@@ -29,12 +29,10 @@ export default function CampaignDetailPage() {
     setError("");
 
     try {
-      const { data, error: fetchError } = await supabase
-        .from("emails")
-        .select("*")
-        .eq("user_id", user.id)
-        .eq("campaign_name", campaignName)
-        .order("created_at", { ascending: false });
+      const { data, error: fetchError } = await inCampaign(
+        supabase.from("emails").select("*").eq("user_id", user.id),
+        campaignName,
+      ).order("created_at", { ascending: false });
 
       if (fetchError) throw fetchError;
       setEmails(data || []);

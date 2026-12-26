@@ -1,4 +1,5 @@
 import { addDays, format, parseISO, startOfDay, subDays } from "date-fns";
+import { NO_CAMPAIGN } from "@/lib/leadStats";
 import { repliedAt } from "@/lib/replyDate";
 import type { Email } from "@/types";
 
@@ -102,7 +103,7 @@ export function computeOutreachStats(emails: Email[], now: Date): OutreachStats 
     const temperature = email.lead_classification;
     if (temperature) temperatures[temperature]++;
 
-    const campaignName = email.campaign_name || "No campaign";
+    const campaignName = email.campaign_name || NO_CAMPAIGN;
     const campaign = getOrAdd(campaigns, campaignName, () => ({
       ...noCounts(),
       name: campaignName,

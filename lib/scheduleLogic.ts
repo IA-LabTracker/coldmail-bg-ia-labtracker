@@ -1,4 +1,5 @@
 import { Email, Schedule, ScheduleType, WeekDay } from "@/types";
+import { NO_CAMPAIGN } from "@/lib/leadStats";
 import { parseScheduleDateLocal } from "@/lib/scheduleDates";
 
 export const WEEKDAY_INDEX: Record<WeekDay, number> = {
@@ -19,7 +20,7 @@ export function resolveSelectedEmails(
 
   const campaignBuckets = new Map<string, Email[]>();
   for (const email of emails) {
-    const key = email.campaign_name || "No Campaign";
+    const key = email.campaign_name || NO_CAMPAIGN;
     const bucket = campaignBuckets.get(key) ?? [];
     bucket.push(email);
     campaignBuckets.set(key, bucket);

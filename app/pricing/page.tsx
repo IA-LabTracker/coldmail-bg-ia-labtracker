@@ -1,18 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { AppLayout } from "@/components/AppLayout";
 import { BillingToggle } from "@/components/pricing/BillingToggle";
 import { PricingCard, PricingPlan } from "@/components/pricing/PricingCard";
 import { Page, PageHeader } from "@/components/shared/Page";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/lib/supabase";
+import type { Subscription } from "@/types";
+
+const SALES_EMAIL = "contact@ialabtracker.com";
 
 const PLANS: PricingPlan[] = [
   {
+    id: "starter",
     name: "Starter",
     description: "For one person or a small team starting with cold email.",
     monthlyPrice: 49,
     yearlyPrice: 39,
-    cta: "Get started",
     features: [
       { text: "3 sender email accounts", highlight: true },
       { text: "5,000 emails per month" },
@@ -26,12 +33,12 @@ const PLANS: PricingPlan[] = [
     ],
   },
   {
+    id: "professional",
     name: "Professional",
     description: "For growing teams that need volume, automation and LinkedIn.",
     monthlyPrice: 97,
     yearlyPrice: 77,
     popular: true,
-    cta: "Get started",
     features: [
       { text: "Unlimited sender emails", highlight: true },
       { text: "50,000 emails per month", highlight: true },
@@ -50,7 +57,55 @@ const PLANS: PricingPlan[] = [
 ];
 
 export default function PricingPage() {
-  const [isYearly, setIsYearly] = useState(false);
+  const { user, isGuest } = useAuth();
+  const [subscription, setSubscription] = useState<Subscription | null>(null);
+  const [loading, setLoading] = useState(true);
+  /** Null until the person picks one. Until then it follows their plan. */
+  const [cycle, setCycle] = useState<Subscription["billing_cycle"] | null>(null);
+  const currentCycle = cycle ?? subscription?.billing_cycle ?? "monthly";
+
+  useEffect(() => {
+    if (!user) return;
+    supabase
+      .from("subscriptions")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        setSubscription(data);
+        setLoading(false);
+      });
+  }, [user]);
+
+  const isCurrent = (plan: PricingPlan) =>
+    subscription?.plan === plan.id &&
+    subscription.billing_cycle === currentCycle &&
+    subscription.status !== "canceled";
+
+  /** There is no checkout, so changing plans goes through an email. */
+  const renderAction = (plan: PricingPlan) => {
+    const variant = plan.popular ? "default" : "outline";
+    if (isGuest) {
+      return (
+        <Button size="lg" variant={variant} asChild>
+          <Link href="/signup">Get started</Link>
+        </Button>
+      );
+    }
+    if (loading || isCurrent(plan)) {
+      return (
+        <Button size="lg" variant={variant} disabled>
+          {loading ? "Ask for this plan" : "Your plan"}
+        </Button>
+      );
+    }
+    const subject = encodeURIComponent(`${plan.name} plan, billed ${currentCycle}`);
+    return (
+      <Button size="lg" variant={variant} asChild>
+        <a href={`mailto:${SALES_EMAIL}?subject=${subject}`}>Ask for this plan</a>
+      </Button>
+    );
+  };
 
   return (
     <AppLayout>
@@ -59,21 +114,26 @@ export default function PricingPage() {
           title="Pricing"
           description="Try it free for 7 days. Change plans or cancel at any time."
         />
-        <BillingToggle isYearly={isYearly} onToggle={setIsYearly} />
+        <BillingToggle
+          isYearly={currentCycle === "yearly"}
+          onToggle={(isYearly) => setCycle(isYearly ? "yearly" : "monthly")}
+        />
 
         <div className="grid items-start gap-5 md:grid-cols-2">
           {PLANS.map((plan) => (
-            <PricingCard key={plan.name} plan={plan} isYearly={isYearly} />
+            <PricingCard
+              key={plan.id}
+              plan={plan}
+              isYearly={currentCycle === "yearly"}
+              action={renderAction(plan)}
+            />
           ))}
         </div>
 
         <p className="text-sm text-muted-foreground">
-          Need something bigger?{" "}
-          <a
-            href="mailto:contact@ialabtracker.com"
-            className="font-semibold text-link hover:underline"
-          >
-            Ask for a custom plan
+          Questions, or need something bigger? Write to{" "}
+          <a href={`mailto:${SALES_EMAIL}`} className="font-semibold text-link hover:underline">
+            {SALES_EMAIL}
           </a>
         </p>
       </Page>

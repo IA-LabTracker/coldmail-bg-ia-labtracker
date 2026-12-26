@@ -64,13 +64,15 @@ export function WarmupTab() {
     let totalWarmupSent = 0;
     for (const sender of activeSenders) {
       const w = warmupsBySenderId.get(sender.id);
-      const s = stats[sender.id];
+      const sent = stats[sender.id]?.warmupSentToday ?? 0;
+      totalWarmupSent += sent;
       if (w?.enabled) {
         activeCount++;
-        const progress = computeWarmupProgress(w);
-        totalWarmupToday += progress.todayVolume;
+        totalWarmupToday += computeWarmupProgress(w).todayVolume;
+      } else {
+        // It sends nothing else today, so what it sent before the pause is its whole share.
+        totalWarmupToday += sent;
       }
-      if (s) totalWarmupSent += s.warmupSentToday;
     }
     return { activeCount, totalWarmupToday, totalWarmupSent };
   }, [activeSenders, warmupsBySenderId, stats]);

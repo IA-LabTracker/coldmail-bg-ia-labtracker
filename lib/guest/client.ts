@@ -104,6 +104,17 @@ class GuestQuery implements PromiseLike<GuestResult> {
     return this.where((row) => (row[column] ?? null) !== value);
   }
 
+  /** Covers the two forms in use: `column.is.null` and `column.eq.value`. */
+  or(filters: string) {
+    const conditions = filters.split(",").map((filter) => {
+      const [column, operator, ...value] = filter.split(".");
+      return { column, value: operator === "is" ? null : value.join(".") };
+    });
+    return this.where((row) =>
+      conditions.some(({ column, value }) => (row[column] ?? null) === value),
+    );
+  }
+
   order(column: string, options?: { ascending?: boolean }) {
     this.sorts.push({ column, ascending: options?.ascending ?? true });
     return this;

@@ -211,7 +211,7 @@ components/
 - **Só no celular:** `dispatch.ts` (divide os leads entre caixas e monta `dispatches[]`), `outreachStats.ts`,
   `leadFilters.ts`, `linkedInFilters.ts`, `statusTone.ts`, `scheduleText.ts`, `replyDate.ts`
 - `warmupRecommendations.ts` — `WARMUP_LIMITS`, `classifyDailyLimit`
-- `importParser.ts` — XLSX/CSV parser com size+row caps, formula-injection defang, email RFC check
+- `importParser.ts` — XLSX/CSV parser com size+row caps, email RFC check
 - `csvParser.ts` — fallback CSV puro
 - `validateWebhookUrl.ts` — guard de SSRF para URLs vindas do user (server-side)
 - `groupEmailsByCompany`, `groupLinkedInByCompany` — agrupamento
@@ -373,14 +373,14 @@ Exemplos: `useScheduleActions`, `SenderEmailKPICards` (com `computeEmailStats`).
 
 | Risco | Onde mora a defesa |
 |---|---|
-| **SSRF** em webhook URL do user | `lib/validateWebhookUrl.ts` — bloqueia private/loopback/link-local + portas estranhas. Usado em `app/api/schedules/trigger/route.ts`. **Rotas novas que façam fetch para URL do user DEVEM usar este helper.** |
-| **SSRF preventivo no client** | `hooks/useSettings.ts` — Zod refine bloqueia o user de salvar URL com host privado (defense in depth, server valida de novo). |
+| **SSRF** em webhook URL do user | `lib/validateWebhookUrl.ts` — bloqueia private/loopback/link-local (IPv4 e IPv6) + portas estranhas. Usado em `app/api/schedules/trigger/route.ts`. **Rotas novas que façam fetch para URL do user DEVEM usar este helper.** |
+| **SSRF preventivo no client** | `hooks/useSettings.ts` — Zod refine usa o mesmo `isPrivateHost` e bloqueia o user de salvar URL com host privado (defense in depth, server valida de novo). |
 | **Open redirect** na landing e no `?next=` do login | `lib/landingPath.ts#safeLandingPath` — whitelist de paths internos. |
 | **XSS em template HTML** | `components/templates/TemplatePreview.tsx` renderiza dentro de `<iframe sandbox="" srcDoc=...>`. **Nunca** voltar para `dangerouslySetInnerHTML`. |
 | **CSP** | `next.config.js#securityHeaders` aplica em todas as rotas. |
 | **Webhook timing attack** | `app/api/unipile-callback/route.ts#safeCompare` usa `crypto.timingSafeEqual`. Secret é OBRIGATÓRIO (era opcional). |
 | **Open redirect Unipile** | `app/api/unipile-auth/route.ts#isAllowedRedirectUrl` valida só contra `NEXT_PUBLIC_APP_URL` (nunca contra Host header). |
-| **Formula injection (CSV)** | `lib/importParser.ts#defangFormula` prefixa `'` em células que começam com `= + - @ \t \r`. |
+| **Formula injection (CSV)** | Não há exportação hoje, então nada é alterado no import (estragaria telefones como `+55`). Se criar uma, prefixe `'` nas células que casam com `FORMULA_TRIGGERS` (`lib/importParser.ts`). |
 | **Email-header injection** | `lib/importParser.ts#sanitizeEmail` strip CR/LF/TAB e valida regex RFC-básica. |
 | **Decompression bomb / DOS no import** | `parseImportFile` enforce `MAX_FILE_BYTES=50MB` + `MAX_ROWS=100_000` via `XLSX.read({ sheetRows })`. |
 
@@ -415,9 +415,21 @@ npm run dev         # :3000
 npm run build       # produção
 npm run lint        # ESLint
 npm run typecheck   # tsc --noEmit
+npm test            # regras (Vitest)
+npm run test:e2e    # telas (Playwright): faz o build e sobe o app na :3100
 ```
 
-Sempre rodar `npm run typecheck` depois de mexer em TypeScript. Sem testes automatizados no repo.
+Sempre rodar `npm run typecheck` e `npm test` depois de mexer em TypeScript. O CI roda tudo a cada PR.
+
+### Testes (`tests/`)
+
+- `tests/unit/` — regras de `lib/` e `hooks/`: importação, divisão dos leads, agendamento, warm-up, intenção da
+  resposta, URLs e modo visitante. Regra nova ou bug corrigido ganha um caso aqui.
+- `tests/e2e/` — o app no navegador, no computador e no celular. `guest.spec.ts` abre todas as telas sem login;
+  `account.spec.ts` cobre login, importação e disparo.
+- **Nada sai da máquina:** o Supabase e o N8N são falsos (`tests/e2e/fixtures.ts`). O teste falha se a página pedir
+  algo a outro endereço, tiver um erro ou receber uma resposta de erro que ele não esperava.
+- `guest.test.ts` lê o código e falha se um arquivo que grava dados não chamar `requireAccount()`.
 
 ---
 

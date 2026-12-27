@@ -29,7 +29,7 @@ const PATTERNS: Array<{ intent: ReplyIntent; re: RegExp }> = [
   // 3) Negative — clear "no" signals
   {
     intent: "negative",
-    re: /\b(not interested|no thanks?|stop contacting|stop emailing|please stop|do not contact|n[aã]o (tenho|temos) interesse|sem interesse|n[aã]o obrigad[oa]|n[aã]o me contate|por favor pare|n[aã]o mande mais)\b/i,
+    re: /\b((not|isn'?t|aren'?t|no longer) (\w+ ){0,2}interested|no,? thank(s?| you)|stop contacting|stop emailing|please stop|do not contact|n[aã]o (tenho|temos) (mais |nenhum |muito )?interesse|n[aã]o (estou|estamos) (mais |muito )?interessad[oa]s?|sem interesse|n[aã]o,? obrigad[oa]|n[aã]o me contate|por favor pare|n[aã]o mande mais)\b/i,
   },
   // 4) Objection — soft no / "later" / price / fit
   {
@@ -39,7 +39,7 @@ const PATTERNS: Array<{ intent: ReplyIntent; re: RegExp }> = [
   // 5) Positive — explicit interest
   {
     intent: "positive",
-    re: /\b(interested|sounds (good|great|interesting)|tell me more|let'?s (chat|talk|schedule|meet)|book a (call|meeting|demo)|happy to (chat|talk|schedule)|when (are you|can we) available|send me (more|info|details)|i'?d love to|count me in|interessad[oa]|tem (meu )?interesse|me conte mais|vamos (conversar|agendar|marcar)|agendar (uma )?(reuni[aã]o|call|demo)|envie mais (informa[cç][oõ]es|detalhes)|adoraria (saber|conversar)|topo|estou dispon[ií]vel|qual (o melhor|seu) hor[aá]rio)\b/i,
+    re: /\b(interested|sounds (good|great|interesting)|tell me more|let'?s (chat|talk|schedule|meet)|book a (call|meeting|demo)|happy to (chat|talk|schedule)|when (are you|can we) available|send me (more|info|details)|i'?d love to|count me in|interessad[oa]s?|(tenho|temos|tem) (meu |muito )?interesse|me conte mais|vamos (conversar|agendar|marcar)|agendar (uma )?(reuni[aã]o|call|demo)|envie mais (informa[cç][oõ]es|detalhes)|adoraria (saber|conversar)|topo|estou dispon[ií]vel|qual (o melhor|seu) hor[aá]rio)\b/i,
   },
 ];
 

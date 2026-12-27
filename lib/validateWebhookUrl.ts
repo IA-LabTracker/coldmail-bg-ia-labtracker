@@ -11,8 +11,6 @@ const PRIVATE_HOSTNAMES = new Set([
   "localhost",
   "0",
   "0.0.0.0",
-  "::",
-  "::1",
   "ip6-localhost",
   "ip6-loopback",
 ]);
@@ -25,10 +23,23 @@ const PRIVATE_IP_PATTERNS: RegExp[] = [
   /^169\.254\./,
   /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, // CGNAT 100.64/10
   /^0\./,
-  /^fc[0-9a-f]{2}:/i,
-  /^fd[0-9a-f]{2}:/i,
-  /^fe80:/i,
+  /^::/, // this machine, and IPv4 written inside IPv6
+  /^64:ff9b:/, // IPv4 behind a NAT64 gateway
+  /^f[cd][0-9a-f]{2}:/, // private networks
+  /^fe[89ab][0-9a-f]:/, // link-local
 ];
+
+/** Takes the `hostname` of a `URL`, which already turned forms like 0x7f000001 into 127.0.0.1. */
+export function isPrivateHost(host: string): boolean {
+  // It keeps the brackets around an IPv6 address and the final dot of "localhost.".
+  const hostname = host.toLowerCase().replace(/^\[|\]$|\.$/g, "");
+  return (
+    PRIVATE_HOSTNAMES.has(hostname) ||
+    hostname.endsWith(".localhost") ||
+    hostname.includes("%") ||
+    PRIVATE_IP_PATTERNS.some((re) => re.test(hostname))
+  );
+}
 
 const ALLOWED_PORTS = new Set(["", "80", "443", "8080", "8443"]);
 
@@ -54,18 +65,7 @@ export function validateWebhookUrl(input: string): {
     return { ok: false, error: "invalid_protocol" };
   }
 
-  const hostname = parsed.hostname.toLowerCase();
-
-  if (PRIVATE_HOSTNAMES.has(hostname)) {
-    return { ok: false, error: "private_host" };
-  }
-
-  if (PRIVATE_IP_PATTERNS.some((re) => re.test(hostname))) {
-    return { ok: false, error: "private_host" };
-  }
-
-  // Defang IPv6 zone-identifier and bracketed forms.
-  if (hostname.includes("%")) {
+  if (isPrivateHost(parsed.hostname)) {
     return { ok: false, error: "private_host" };
   }
 

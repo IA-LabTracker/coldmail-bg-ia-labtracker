@@ -82,8 +82,11 @@ export const test = base.extend<Fixtures>({
       const problems: string[] = [];
       page.on("pageerror", (error) => problems.push(error.message));
       page.on("console", (message) => {
+        if (message.type() !== "error") return;
         // The browser's own message about a failed request has no address. See below.
-        if (message.type() !== "error" || message.text().startsWith("Failed to load")) return;
+        if (message.text().startsWith("Failed to load")) return;
+        // Playwright's own scripts, stopped by the sandbox of the template preview.
+        if (message.text().startsWith("Blocked script execution in 'about:srcdoc'")) return;
         problems.push(message.text());
       });
       page.on("response", (response) => {

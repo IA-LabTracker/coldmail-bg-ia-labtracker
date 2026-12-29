@@ -176,13 +176,18 @@ function extractDomain(rawUrl: string): string {
   }
 }
 
+/** "it" and "spa" only count as whole words: they are also inside "recruiting" and "aerospace". */
+function containsTerm(text: string, term: string): boolean {
+  return term.length <= 3 ? text.split(/\W+/).includes(term) : text.includes(term);
+}
+
 function generateKeywords(industry: string): string[] {
   if (!industry) return ["general services", "business solutions"];
 
   const lowerIndustry = industry.toLowerCase().trim();
 
   for (const [key, keywords] of Object.entries(INDUSTRY_KEYWORDS)) {
-    if (lowerIndustry === key || lowerIndustry.includes(key) || key.includes(lowerIndustry)) {
+    if (containsTerm(lowerIndustry, key) || containsTerm(key, lowerIndustry)) {
       return keywords;
     }
   }
@@ -212,9 +217,12 @@ function findColumnValue(raw: Record<string, unknown>, targetKey: string): unkno
   return undefined;
 }
 
-function detectFormat(rawData: Record<string, unknown>[]): "treated" | "raw" {
-  if (rawData.length === 0) return "raw";
-  const headers = Object.keys(rawData[0]).map((h) => h.toLowerCase().trim());
+/** Reads the header row. The keys of a parsed row don't include its empty columns. */
+function detectFormat(sheet: XLSX.WorkSheet): "treated" | "raw" {
+  const range = XLSX.utils.decode_range(sheet["!ref"] ?? "A1");
+  range.e.r = range.s.r;
+  const [headerRow = []] = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, range });
+  const headers = Array.from(headerRow, (header) => String(header ?? "").toLowerCase().trim());
   const matchCount = TREATED_COLUMNS.filter((col) => headers.includes(col)).length;
   return matchCount >= 10 ? "treated" : "raw";
 }
@@ -403,8 +411,9 @@ export function parseImportFile(file: File): Promise<ParseImportResult> {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
         // sheetRows caps how many rows SheetJS materialises — protects against
-        // a tiny .xlsx (zip) that decompresses to millions of rows.
-        const workbook = XLSX.read(data, { type: "array", sheetRows: MAX_ROWS + 1 });
+        // a tiny .xlsx (zip) that decompresses to millions of rows. Two more than the
+        // limit: the header, and the row that shows the file goes over it.
+        const workbook = XLSX.read(data, { type: "array", sheetRows: MAX_ROWS + 2 });
         const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
         const rawData = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet);
 
@@ -415,7 +424,7 @@ export function parseImportFile(file: File): Promise<ParseImportResult> {
           return;
         }
 
-        const format = detectFormat(rawData);
+        const format = detectFormat(firstSheet);
         const result = format === "treated" ? processTreatedData(rawData) : processRawData(rawData);
         resolve(result);
       } catch {

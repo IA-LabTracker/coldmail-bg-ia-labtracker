@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback, useRef } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import axios from "axios";
 import { Email, SenderEmail } from "@/types";
 import { supabase } from "@/lib/supabase";
@@ -351,32 +351,26 @@ export function DispatchDialog({
   };
 
   // --- Reset on open ---
-  const handleOpenChange = (v: boolean) => {
-    if (v) {
-      setChecked(new Set());
-      // Enable all senders by default
-      const allIds = new Set(platforms.flatMap((pg) => pg.senders.map((s) => s.id)));
-      setEnabledSenders(allIds);
-      // Expand all platforms so senders are visible immediately
-      setExpandedPlatforms(new Set(platforms.map((pg) => pg.platform)));
-      // Auto-assign
-      if (platforms.length === 1) {
-        assignAllToPlatform(platforms[0].platform);
-      } else if (platforms.length > 1) {
-        // Distribute round-robin
-        const map: PlatformAssignment = {};
-        leads.forEach((lead, i) => {
-          map[lead.id] = platforms[i % platforms.length].platform;
-        });
-        setAssignments(map);
-      } else {
-        setAssignments({});
-      }
-      setScheduleEnabled(false);
-      setScheduleAt("");
+  // In an effect because the button that opens this is outside of it, and `Dialog` only
+  // calls `onOpenChange` for its own events.
+  useEffect(() => {
+    if (!open) return;
+    setChecked(new Set());
+    // Enable all senders by default
+    setEnabledSenders(new Set(platforms.flatMap((pg) => pg.senders.map((s) => s.id))));
+    // Expand all platforms so senders are visible immediately
+    setExpandedPlatforms(new Set(platforms.map((pg) => pg.platform)));
+    // Distribute round-robin
+    const map: PlatformAssignment = {};
+    if (platforms.length > 0) {
+      leads.forEach((lead, i) => {
+        map[lead.id] = platforms[i % platforms.length].platform;
+      });
     }
-    onOpenChange(v);
-  };
+    setAssignments(map);
+    setScheduleEnabled(false);
+    setScheduleAt("");
+  }, [open, platforms, leads]);
 
   const toggleExpanded = useCallback((platform: string) => {
     setExpandedPlatforms((prev) => {
@@ -387,7 +381,7 @@ export function DispatchDialog({
   }, []);
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl h-[90vh] flex flex-col gap-3">
         <DialogHeader>
           <DialogTitle>Configurar disparo</DialogTitle>

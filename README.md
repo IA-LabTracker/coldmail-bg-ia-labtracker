@@ -209,7 +209,11 @@ npm run build       # build de produção
 npm run start       # serve o build
 npm run lint        # ESLint
 npm run typecheck   # tsc --noEmit
+npm test            # testes das regras (Vitest)
+npm run test:e2e    # testes no navegador, em computador e celular (Playwright)
 ```
+
+Os testes no navegador usam o Chrome instalado e um Supabase falso: não precisam de conta nem de `.env`.
 
 ---
 

@@ -7,12 +7,10 @@ import { z } from "zod";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
+import { isPrivateHost } from "@/lib/validateWebhookUrl";
 import { Settings } from "@/types";
 
 export type FeedbackMessage = { type: "success" | "error"; text: string } | null;
-
-const PRIVATE_HOST_PATTERN =
-  /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0|::1?$|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:|fe80:)/i;
 
 const webhookUrlField = z
   .string()
@@ -23,8 +21,7 @@ const webhookUrlField = z
       try {
         const parsed = new URL(value);
         if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
-        if (PRIVATE_HOST_PATTERN.test(parsed.hostname)) return false;
-        return true;
+        return !isPrivateHost(parsed.hostname);
       } catch {
         return false;
       }

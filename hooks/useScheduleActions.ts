@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Email, Schedule, ScheduleStatus, SenderEmail } from "@/types";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
+import { describeLeftOut, loadLeftOut, splitRecipients } from "@/lib/recipients";
 import { computeNextRunAt, isFutureRun, resolveSelectedEmails } from "@/lib/scheduleLogic";
 import { triggerScheduleWebhook } from "@/lib/scheduleWebhook";
 
@@ -37,6 +38,17 @@ function resolveWebhookUrl(webhookUrl: string | null): string | undefined {
   return webhookUrl?.trim() || process.env.NEXT_PUBLIC_WEBHOOK_N8N;
 }
 
+/** Leaves out who can't get another email. Says so and returns nothing if that is everyone. */
+async function checkRecipients(userId: string, selectedEmails: Email[]) {
+  const { leads, reasons } = splitRecipients(selectedEmails, await loadLeftOut(userId));
+  const description = describeLeftOut(reasons);
+  if (leads.length === 0) {
+    toast.error("None of these leads can get another email.", { description });
+    return null;
+  }
+  return { leads, description };
+}
+
 export function useScheduleActions({
   user,
   emails,
@@ -49,8 +61,8 @@ export function useScheduleActions({
       if (!user || !requireAccount()) return;
 
       try {
-        const selectedEmails = resolveSelectedEmails(emails, data.lead_selections);
-        if (selectedEmails.length === 0) {
+        const chosenEmails = resolveSelectedEmails(emails, data.lead_selections);
+        if (chosenEmails.length === 0) {
           toast.error("No leads selected for this schedule.");
           return;
         }
@@ -72,6 +84,10 @@ export function useScheduleActions({
           toast.error("Webhook URL not configured. Please configure it in Settings.");
           return;
         }
+
+        const recipients = await checkRecipients(user.id, chosenEmails);
+        if (!recipients) return;
+        const { leads: selectedEmails, description } = recipients;
 
         const senderEmail = findSenderEmail(senderEmails, data.sender_email_id);
 
@@ -148,7 +164,7 @@ export function useScheduleActions({
             }
           }
 
-          toast.success("Schedule updated successfully");
+          toast.success("Schedule updated successfully", { description });
         } else {
           const newSchedule = {
             ...data,
@@ -189,7 +205,7 @@ export function useScheduleActions({
             }
           }
 
-          toast.success("Schedule created successfully");
+          toast.success("Schedule created successfully", { description });
         }
       } catch (err) {
         const baseMessage = editingSchedule
@@ -204,12 +220,13 @@ export function useScheduleActions({
 
   const toggleStatus = useCallback(
     async (schedule: Schedule) => {
-      if (!requireAccount()) return;
+      if (!user || !requireAccount()) return;
       const newStatus: ScheduleStatus = schedule.status === "active" ? "paused" : "active";
 
       try {
         const webhook = resolveWebhookUrl(webhookUrl);
         let selectedEmails: Email[] = [];
+        let description: string | undefined;
 
         if (newStatus === "active") {
           if (!webhook) {
@@ -236,6 +253,13 @@ export function useScheduleActions({
         if (newStatus === "active" && !isFutureRun(nextRunAt)) {
           toast.error("Invalid schedule date/time. Please edit and pick a future time.");
           return;
+        }
+
+        if (newStatus === "active") {
+          const recipients = await checkRecipients(user.id, selectedEmails);
+          if (!recipients) return;
+          selectedEmails = recipients.leads;
+          description = recipients.description;
         }
 
         const previous = schedule;
@@ -304,13 +328,15 @@ export function useScheduleActions({
           }
         }
 
-        toast.success(newStatus === "active" ? "Schedule activated" : "Schedule paused");
+        toast.success(newStatus === "active" ? "Schedule activated" : "Schedule paused", {
+          description,
+        });
       } catch (err) {
         const detail = err instanceof Error && err.message ? `: ${err.message}` : "";
         toast.error(`Failed to update schedule status${detail}`);
       }
     },
-    [emails, senderEmails, webhookUrl, setSchedules],
+    [user, emails, senderEmails, webhookUrl, setSchedules],
   );
 
   const deleteSchedule = useCallback(

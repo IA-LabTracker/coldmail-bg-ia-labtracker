@@ -185,6 +185,7 @@ components/
   optimistic update + rollback no webhook (extraído da page em Apr/26)
 - `useTemplates` — CRUD + resolver default por plataforma
 - `useEmailSelection` — multi-select com shift-click
+- `useRecipients` — quem, dos leads selecionados, pode receber o disparo (usa `lib/recipients.ts`)
 - `useAnalyticsData` — agregados para dashboard
 - `usePipelineMetrics` — negócios por campanha (RPC `pipeline_metrics`)
 - `usePlanChoice` — plano atual e o que cada botão do Pricing faz. Não há checkout: abre um e-mail
@@ -207,6 +208,8 @@ components/
 - `leadStats.ts` — `NO_CAMPAIGN` e `inCampaign`. Para filtrar `emails` por campanha, use `inCampaign`: leads sem
   campanha têm o campo vazio ou nulo, e a tela os chama de "No Campaign"
 - `replyClassifier.ts` — intenção da resposta
+- `recipients.ts` — quem não pode receber outro email: pediu para sair ou disse não, já respondeu, email devolvido
+- `importLeads.ts` — grava a planilha: cria os leads novos e completa os que já existem
 - `landingPath.ts` — whitelist de caminhos internos. Rota nova entra aqui
 - **Só no celular:** `dispatch.ts` (divide os leads entre caixas e monta `dispatches[]`), `outreachStats.ts`,
   `leadFilters.ts`, `linkedInFilters.ts`, `statusTone.ts`, `scheduleText.ts`, `replyDate.ts`
@@ -232,6 +235,8 @@ components/
 
 - "Leads" vivem em `emails`. No computador **não há** página dedicada; no celular é `/leads`.
 - Import (CSV/Excel) é o caminho padrão para criar leads.
+- **Importar de novo não apaga histórico:** notas, classificação e resposta de um lead salvo não entram na gravação,
+  célula vazia não muda nada e o status só avança. A regra está em `updatedLead` (`lib/importLeads.ts`).
 - Manager fica em `/dashboard` → aba Email Manager.
 
 ### Dispatch flow
@@ -241,6 +246,10 @@ components/
 3. POST para `NEXT_PUBLIC_WEBHOOK_N8N` (ou `settings.webhook_url` do usuário)
 4. Payload tem **dispatches[]** com `{ sender_email, platform, emails[] }` + campos legacy flat
 5. Optimistic update em `emails.sender_email_id` e `dispatch_platform`
+
+**Todo envio passa por `loadLeftOut` + `splitRecipients`** (`lib/recipients.ts`), inclusive os agendamentos. A consulta
+é feita no banco na hora, porque a lista na tela pode ser antiga. Se ela falhar, nada é enviado. Limite: num agendamento
+já ativado a lista está no N8N, e o app não tira mais ninguém dela.
 
 ### Warmup flow
 
@@ -424,7 +433,7 @@ Sempre rodar `npm run typecheck` e `npm test` depois de mexer em TypeScript. O C
 ### Testes (`tests/`)
 
 - `tests/unit/` — regras de `lib/` e `hooks/`: importação, divisão dos leads, agendamento, warm-up, intenção da
-  resposta, URLs e modo visitante. Regra nova ou bug corrigido ganha um caso aqui.
+  resposta, quem pode receber, URLs e modo visitante. Regra nova ou bug corrigido ganha um caso aqui.
 - `tests/e2e/` — o app no navegador, no computador e no celular. `guest.spec.ts` abre todas as telas sem login;
   `account.spec.ts` cobre login, importação e disparo.
 - **Nada sai da máquina:** o Supabase e o N8N são falsos (`tests/e2e/fixtures.ts`). O teste falha se a página pedir

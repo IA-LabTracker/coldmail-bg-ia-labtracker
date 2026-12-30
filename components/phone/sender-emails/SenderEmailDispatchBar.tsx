@@ -4,7 +4,9 @@ import { useState } from "react";
 import axios from "axios";
 import { Email, SenderEmail, SenderEmailPlatform } from "@/types";
 import { supabase } from "@/lib/supabase";
+import { uniqueByAddress } from "@/lib/dispatch";
 import { requireAccount } from "@/lib/guest/store";
+import { describeLeftOut, loadLeftOut, splitRecipients } from "@/lib/recipients";
 import { Button } from "@/components/phone/ui/button";
 import { Input } from "@/components/phone/ui/input";
 import { Switch } from "@/components/phone/ui/switch";
@@ -79,18 +81,19 @@ export function SenderEmailDispatchBar({
       scheduledIso = date.toISOString();
     }
 
-    // Deduplicate
-    const seen = new Set<string>();
-    const uniqueEmails = selectedEmails.filter((e) => {
-      const key = e.email.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-
     setLoading(true);
 
     try {
+      const { leads: uniqueEmails, reasons } = splitRecipients(
+        uniqueByAddress(selectedEmails),
+        await loadLeftOut(senderEmail.user_id),
+      );
+      const leftOutText = describeLeftOut(reasons);
+      if (uniqueEmails.length === 0) {
+        toast.error("None of these leads can get another email.", { description: leftOutText });
+        return;
+      }
+
       // Build payload — new dispatches[] format + legacy flat format for backward compat
       const dispatchGroup = {
         sender_email: {
@@ -131,6 +134,7 @@ export function SenderEmailDispatchBar({
 
       toast.success(
         `${uniqueEmails.length} lead${uniqueEmails.length > 1 ? "s" : ""} sent from ${senderEmail.email_address}`,
+        { description: leftOutText },
       );
 
       onClear();

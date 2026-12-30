@@ -60,7 +60,9 @@ async function answerAsSupabase(page: Page, fake: FakeSupabase) {
       fake.writes.push({ method: request.method(), table, body: request.postDataJSON() });
       return reply(201, []);
     }
-    return reply(200, fake.tables[table] ?? []);
+    const rows = fake.tables[table] ?? [];
+    const wantsOne = request.headers().accept?.includes("vnd.pgrst.object");
+    return reply(200, wantsOne ? rows[0] : rows);
   });
 }
 

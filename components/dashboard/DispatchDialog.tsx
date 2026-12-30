@@ -5,6 +5,8 @@ import axios from "axios";
 import { Email, SenderEmail } from "@/types";
 import { supabase } from "@/lib/supabase";
 import { requireAccount } from "@/lib/guest/store";
+import { describeLeftOut } from "@/lib/recipients";
+import { useRecipients } from "@/hooks/useRecipients";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PlatformIndicator } from "@/components/sender-emails/PlatformIndicator";
 import {
@@ -98,16 +100,9 @@ export function DispatchDialog({
     return map;
   }, [platforms, enabledSenders]);
 
-  // Deduplicated leads
-  const leads = useMemo(() => {
-    const seen = new Set<string>();
-    return selectedEmails.filter((e) => {
-      const key = e.email.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  }, [selectedEmails]);
+  // One per address, without those who can't get another email
+  const { leads, reasons, isReady, failed } = useRecipients(open, selectedEmails);
+  const leftOutText = describeLeftOut(reasons, "pt");
 
   // --- Lead selection (shift-click) ---
   const lastClickedRef = useRef<number | null>(null);
@@ -233,7 +228,7 @@ export function DispatchDialog({
 
   // --- Dispatch ---
   const handleDispatch = async () => {
-    if (!requireAccount()) return;
+    if (!requireAccount() || !isReady) return;
     if (summary.unassigned > 0) {
       toast.error(`${summary.unassigned} lead(s) without an assigned platform.`);
       return;
@@ -388,6 +383,12 @@ export function DispatchDialog({
           <DialogDescription>
             Escolha quais remetentes usar em cada plataforma, depois atribua os leads.
           </DialogDescription>
+          {leftOutText && <p className="text-sm font-medium text-foreground">{leftOutText}.</p>}
+          {failed && (
+            <p className="text-sm font-medium text-red-500">
+              Não deu para conferir quem pediu para sair. Feche e tente de novo.
+            </p>
+          )}
         </DialogHeader>
 
         {/* Platform cards with sender selection */}
@@ -695,7 +696,13 @@ export function DispatchDialog({
               size="sm"
               className="gap-2"
               onClick={handleDispatch}
-              disabled={loading || summary.unassigned > 0 || enabledByPlatform.size === 0}
+              disabled={
+                loading ||
+                !isReady ||
+                leads.length === 0 ||
+                summary.unassigned > 0 ||
+                enabledByPlatform.size === 0
+              }
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               {loading ? "Sending..." : `Send ${leads.length} lead${leads.length > 1 ? "s" : ""}`}

@@ -24,14 +24,15 @@ import {
   SelectValue,
 } from "@/components/phone/ui/select";
 import { Switch } from "@/components/phone/ui/switch";
+import { useRecipients } from "@/hooks/useRecipients";
 import {
   PlatformSenders,
   assignPlatforms,
   buildDispatches,
   groupSendersByPlatform,
-  uniqueByAddress,
 } from "@/lib/dispatch";
 import { requireAccount } from "@/lib/guest/store";
+import { describeLeftOut } from "@/lib/recipients";
 import { supabase } from "@/lib/supabase";
 import { Email, SenderEmail } from "@/types";
 
@@ -89,8 +90,8 @@ export function DispatchDialog({
     [groups, disabledIds],
   );
 
-  const leads = useMemo(() => uniqueByAddress(selectedEmails), [selectedEmails]);
-  const repeatedCount = selectedEmails.length - leads.length;
+  const { leads, reasons, repeatedCount, isReady, failed } = useRecipients(open, selectedEmails);
+  const leftOutText = describeLeftOut(reasons);
   const platformsInUse = groupsInUse.map((group) => group.platform);
   const assigned = assignPlatforms(leads, platformsInUse, choices);
 
@@ -112,7 +113,7 @@ export function DispatchDialog({
   };
 
   const handleDispatch = async () => {
-    if (!requireAccount()) return;
+    if (!requireAccount() || !isReady) return;
     const withoutCampaign = leads.filter((lead) => !lead.campaign_name?.trim()).length;
     if (withoutCampaign > 0) {
       toast.error(`${plural(withoutCampaign, "lead has", "leads have")} no campaign yet.`);
@@ -185,6 +186,12 @@ export function DispatchDialog({
             {repeatedCount > 0 &&
               ` ${plural(repeatedCount, "repeated address", "repeated addresses")} left out.`}
           </DialogDescription>
+          {leftOutText && <p className="text-sm font-medium">{leftOutText}.</p>}
+          {failed && (
+            <p className="text-sm font-medium text-danger">
+              We couldn&apos;t check who opted out. Close this and try again.
+            </p>
+          )}
         </DialogHeader>
 
         <div className="-mx-1 mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto px-1 pb-1">
@@ -274,7 +281,7 @@ export function DispatchDialog({
         <Button
           className="mt-4 shrink-0"
           onClick={handleDispatch}
-          disabled={loading || leads.length === 0 || groupsInUse.length === 0}
+          disabled={loading || !isReady || leads.length === 0 || groupsInUse.length === 0}
         >
           {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {isScheduled ? "Schedule" : "Send now"}

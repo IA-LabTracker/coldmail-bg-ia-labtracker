@@ -3,6 +3,88 @@ import { expect, signIn, test, USER } from "./fixtures";
 
 const demoButton = (page: Page) => page.getByRole("button", { name: /demo data/ });
 
+const mailbox = (id: string, platform: string) => ({
+  id,
+  user_id: USER.id,
+  email_address: `${id}@my-company.example`,
+  display_name: id,
+  domain: "my-company.example",
+  provider: "manual",
+  provider_id: null,
+  platform,
+  status: "active",
+  daily_limit: 15,
+});
+
+const lead = (id: string, email: string, fields = {}) => ({
+  id,
+  user_id: USER.id,
+  lead_name: `Lead ${id}`,
+  company: `Company ${id}`,
+  email,
+  campaign_name: "Roofers",
+  status: "researched",
+  lead_classification: "cold",
+  keywords: [],
+  created_at: "2026-03-10T12:00:00Z",
+  ...fields,
+});
+
+/** Two who can get an email and three who can't. */
+const mixedLeads = () => [
+  lead("1", "one@acme.example"),
+  lead("2", "two@acme.example", { reply_we_got: "Please remove me from your list" }),
+  lead("3", "three@acme.example", { status: "bounced" }),
+  lead("4", "four@acme.example", { status: "replied", reply_we_got: "Sounds great" }),
+  lead("5", "five@acme.example", { status: "opened" }),
+];
+
+const LEFT_OUT = "3 left out: 1 said no or opted out, 1 bounced, 1 already replied";
+
+interface Sent {
+  total_leads: number;
+  dispatches: { platform: string; sender_email: { id: string }; emails: { id: string }[] }[];
+}
+
+/** Answers in the place of N8N and keeps what it got. */
+async function catchSent(page: Page): Promise<Sent[]> {
+  const sent: Sent[] = [];
+  await page.route("https://n8n.invalid/webhook", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: {}, headers: { "access-control-allow-origin": "*" } });
+  });
+  return sent;
+}
+
+async function openSendDialogWithEveryLead(page: Page, isPhone: boolean) {
+  await page.goto(isPhone ? "/login?next=/leads" : "/login?next=/dashboard");
+  await signIn(page);
+  if (isPhone) {
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Select every lead in this list" }).click();
+  } else {
+    await page.getByRole("tab", { name: "Email Manager" }).click();
+    await page.getByRole("table").getByRole("checkbox").first().click();
+  }
+  await page.getByRole("button", { name: /^Send( email)?$/ }).click();
+}
+
+async function importFile(page: Page, lines: string[]) {
+  await page.goto("/login?next=/import");
+  await signIn(page);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "leads.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(lines.join("\n")),
+  });
+  const next = page.getByRole("button", { name: /^(Next Step|Continue)$/ });
+  const save = page.getByRole("button", { name: /^(Import|Save) \d+ leads?$/i });
+  await expect(next.first()).toBeVisible();
+  while (!(await save.isVisible())) await next.click();
+  await save.click();
+  await expect(page.getByRole("button", { name: /^Import another/i })).toBeVisible();
+}
+
 test("signing in goes back to the screen, with real data and nothing for guests", async ({ page, supabase }) => {
   supabase.tables.sender_emails = [
     {
@@ -74,27 +156,11 @@ test.describe(() => {
 });
 
 test("a spreadsheet becomes leads of that person", async ({ page, supabase }) => {
-  await page.goto("/login?next=/import");
-  await signIn(page);
-  await page.locator('input[type="file"]').setInputFiles({
-    name: "leads.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from(
-      [
-        "company,email,region,industry,keywords,status,campaign_name,lead_name,phone,city,state",
-        "Acme,ANA@acme.example,,,,,Roofers,Ana Lima,,,",
-        "Beta,bia@beta.example,Texas,Roofing,roofs,sent,Roofers,Bia Reis,555,Austin,TX",
-      ].join("\n"),
-    ),
-  });
-
-  const next = page.getByRole("button", { name: /^(Next Step|Continue)$/ });
-  const save = page.getByRole("button", { name: /^(Import 2 Leads|Save 2 leads)$/ });
-  await expect(page.getByText("Ana Lima").or(next).first()).toBeVisible();
-  while (!(await save.isVisible())) await next.click();
-  await save.click();
-
-  await expect(page.getByRole("button", { name: /^Import another/i })).toBeVisible();
+  await importFile(page, [
+    "company,email,region,industry,keywords,status,campaign_name,lead_name,phone,city,state",
+    "Acme,ANA@acme.example,,,,,Roofers,Ana Lima,,,",
+    "Beta,bia@beta.example,Texas,Roofing,roofs,sent,Roofers,Bia Reis,555,Austin,TX",
+  ]);
   expect(supabase.writes).toMatchObject([
     {
       method: "POST",
@@ -105,6 +171,31 @@ test("a spreadsheet becomes leads of that person", async ({ page, supabase }) =>
       ],
     },
   ]);
+});
+
+test("importing a lead again keeps its history", async ({ page, supabase }) => {
+  supabase.tables.emails = [
+    lead("1", "ana@acme.example", { status: "replied", phone: "555", region: "Texas", notes: "Call in May" }),
+  ];
+  await importFile(page, [
+    "company,email,region,industry,keywords,status,campaign_name,lead_name,phone,city,state",
+    "Acme,ana@acme.example,,Solar,,,Spring,,,,",
+  ]);
+
+  expect(supabase.writes).toHaveLength(1);
+  const [saved] = supabase.writes[0].body as Record<string, unknown>[];
+  expect(saved).toMatchObject({
+    company: "Acme",
+    campaign_name: "Spring",
+    industry: "Solar",
+    status: "replied",
+    phone: "555",
+    region: "Texas",
+    lead_name: "Lead 1",
+  });
+  for (const kept of ["notes", "lead_classification", "response_content", "reply_we_got"]) {
+    expect(saved).not.toHaveProperty(kept);
+  }
 });
 
 test("a session that ended asks to sign in again, instead of showing an empty account", async ({ page }) => {
@@ -132,31 +223,6 @@ test("sending splits the leads between the mailboxes, and emails nobody twice", 
   page,
   supabase,
 }, info) => {
-  const isPhone = info.project.name === "phone";
-  const mailbox = (id: string, platform: string) => ({
-    id,
-    user_id: USER.id,
-    email_address: `${id}@my-company.example`,
-    display_name: id,
-    domain: "my-company.example",
-    provider: "manual",
-    provider_id: null,
-    platform,
-    status: "active",
-    daily_limit: 15,
-  });
-  const lead = (id: string, email: string) => ({
-    id,
-    user_id: USER.id,
-    lead_name: `Lead ${id}`,
-    company: `Company ${id}`,
-    email,
-    campaign_name: "Roofers",
-    status: "researched",
-    lead_classification: "cold",
-    keywords: [],
-    created_at: "2026-03-10T12:00:00Z",
-  });
   supabase.tables.sender_emails = [mailbox("ana", "resend"), mailbox("bia", "resend")];
   supabase.tables.emails = [
     lead("1", "one@acme.example"),
@@ -164,22 +230,9 @@ test("sending splits the leads between the mailboxes, and emails nobody twice", 
     lead("3", "three@acme.example"),
     lead("4", "ONE@acme.example"),
   ];
-  const sent: { dispatches: { platform: string; sender_email: { id: string }; emails: { id: string }[] }[] }[] = [];
-  await page.route("https://n8n.invalid/webhook", (route) => {
-    sent.push(route.request().postDataJSON());
-    return route.fulfill({ json: {}, headers: { "access-control-allow-origin": "*" } });
-  });
+  const sent = await catchSent(page);
 
-  await page.goto(isPhone ? "/login?next=/leads" : "/login?next=/dashboard");
-  await signIn(page);
-  if (isPhone) {
-    await page.getByRole("button", { name: "Select", exact: true }).click();
-    await page.getByRole("checkbox", { name: "Select every lead in this list" }).click();
-  } else {
-    await page.getByRole("tab", { name: "Email Manager" }).click();
-    await page.getByRole("table").getByRole("checkbox").first().click();
-  }
-  await page.getByRole("button", { name: /^Send( email)?$/ }).click();
+  await openSendDialogWithEveryLead(page, info.project.name === "phone");
   await page.getByRole("dialog").getByRole("button", { name: /^Send (now|3 leads)$/ }).click();
 
   await expect(page.getByText(/^3 leads /)).toBeVisible();
@@ -194,4 +247,97 @@ test("sending splits the leads between the mailboxes, and emails nobody twice", 
     { method: "PATCH", table: "emails", body: { sender_email_id: "ana", dispatch_platform: "resend" } },
     { method: "PATCH", table: "emails", body: { sender_email_id: "bia", dispatch_platform: "resend" } },
   ]);
+});
+
+test("sending leaves out who opted out, bounced or already replied, and says so", async ({
+  page,
+  supabase,
+}, info) => {
+  supabase.tables.sender_emails = [mailbox("ana", "resend")];
+  supabase.tables.emails = mixedLeads();
+  const sent = await catchSent(page);
+
+  await openSendDialogWithEveryLead(page, info.project.name === "phone");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/^3 (left out|de fora): /)).toBeVisible();
+  await dialog.getByRole("button", { name: /^Send (now|2 leads)$/ }).click();
+
+  await expect(page.getByText(/^2 leads /)).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0].total_leads).toBe(2);
+  expect(sent[0].dispatches.flatMap(({ emails }) => emails.map(({ id }) => id))).toEqual(["1", "5"]);
+});
+
+test.describe(() => {
+  test.use({ expectedFailures: ["/rest/v1/reply_actions"] });
+
+  test("nothing can be sent while the app can't tell who opted out", async ({ page, supabase }, info) => {
+    supabase.tables.sender_emails = [mailbox("ana", "resend")];
+    supabase.tables.emails = mixedLeads();
+    const sent = await catchSent(page);
+    await page.route("**/rest/v1/reply_actions*", (route) =>
+      route.fulfill({ status: 400, json: { message: "down" }, headers: { "access-control-allow-origin": "*" } }),
+    );
+
+    await openSendDialogWithEveryLead(page, info.project.name === "phone");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(/couldn't check who opted out|conferir quem pediu para sair/)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /^Send (now|\d+ leads)$/ })).toBeDisabled();
+    expect(sent).toEqual([]);
+  });
+});
+
+test("sending from the page of a mailbox leaves out the same people", async ({
+  page,
+  supabase,
+}, info) => {
+  supabase.tables.sender_emails = [mailbox("ana", "resend")];
+  supabase.tables.emails = mixedLeads();
+  const sent = await catchSent(page);
+
+  await page.goto("/login?next=/sender-emails");
+  await signIn(page);
+  await expect(page).toHaveURL("/sender-emails");
+  await page.goto("/sender-emails/ana");
+  if (info.project.name === "phone") {
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Select every lead in this list" }).click();
+  } else {
+    await page.getByRole("table").getByRole("checkbox").first().click();
+  }
+  await page.getByRole("button", { name: /^(Send|Dispatch)/ }).click();
+
+  await expect(page.getByText(LEFT_OUT)).toBeVisible();
+  expect(sent.map(({ dispatches }) => dispatches[0].emails.map(({ id }) => id))).toEqual([["1", "5"]]);
+});
+
+test("a schedule leaves out the same people", async ({ page, supabase }) => {
+  supabase.tables.sender_emails = [mailbox("ana", "resend")];
+  supabase.tables.emails = mixedLeads();
+  supabase.tables.schedules = [
+    {
+      id: "s1",
+      user_id: USER.id,
+      name: "Weekly push",
+      type: "recurring",
+      status: "paused",
+      scheduled_date: null,
+      scheduled_time: "09:00",
+      recurring_days: ["mon", "wed", "fri"],
+      lead_selections: [{ campaignName: "Roofers", allLeads: true, leadIds: [] }],
+      sender_email_id: "ana",
+      total_leads: 5,
+      leads_sent: 0,
+      created_at: "2026-03-10T12:00:00Z",
+      updated_at: "2026-03-10T12:00:00Z",
+    },
+  ];
+  const sent = await catchSent(page);
+
+  await page.goto("/login?next=/schedules");
+  await signIn(page);
+  await page.getByText("Weekly push").first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Activate" }).click();
+  await expect(page.getByText(LEFT_OUT)).toBeVisible();
+  expect(sent.map(({ dispatches }) => dispatches[0].emails.map(({ id }) => id))).toEqual([["1", "5"]]);
 });

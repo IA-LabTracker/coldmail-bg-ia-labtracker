@@ -14,6 +14,7 @@ const mailbox = (id: string, platform: string) => ({
   platform,
   status: "active",
   daily_limit: 15,
+  created_at: "2026-01-01T00:00:00Z",
 });
 
 const lead = (id: string, email: string, fields = {}) => ({
@@ -297,7 +298,7 @@ test("sending from the page of a mailbox leaves out the same people", async ({
 
   await page.goto("/login?next=/sender-emails");
   await signIn(page);
-  await expect(page).toHaveURL("/sender-emails");
+  await expect(page.getByText("ana@my-company.example").first()).toBeVisible();
   await page.goto("/sender-emails/ana");
   if (info.project.name === "phone") {
     await page.getByRole("button", { name: "Select", exact: true }).click();

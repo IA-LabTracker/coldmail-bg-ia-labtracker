@@ -17,10 +17,9 @@ import { ImportField } from "@/components/phone/import/importFields";
 import { ErrorMessage } from "@/components/phone/shared/ErrorMessage";
 import { Page, PageHeader } from "@/components/phone/shared/Page";
 import { RowsSkeleton } from "@/components/phone/shared/ScreenSkeleton";
+import { saveImportedLeads } from "@/lib/importLeads";
 import { parseImportFile } from "@/lib/importParser";
 import { toast } from "sonner";
-
-const BATCH_SIZE = 100;
 
 export default function ImportPage() {
   const { user } = useAuth();
@@ -186,43 +185,16 @@ export default function ImportPage() {
     setImportedCount(0);
     setError("");
 
-    let totalInserted = 0;
-
     try {
-      for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-        const batch = rows.slice(i, i + BATCH_SIZE).map((row) => ({
-          user_id: user.id,
-          company: row.company,
-          email: row.email,
-          region: row.region,
-          industry: row.industry,
-          keywords: row.keywords,
-          status: row.status,
-          response_content: "",
-          lead_classification: "cold" as const,
-          campaign_name: row.campaign_name?.trim() || defaultCampaign.trim(),
-          notes: "",
-          lead_name: row.lead_name || null,
-          phone: row.phone || null,
-          city: row.city || null,
-          state: row.state || null,
-          address: row.address || null,
-          google_maps_url: row.google_maps_url || null,
-          lead_category: row.lead_category || null,
-        }));
-
-        const { error: insertError } = await supabase.from("emails").upsert(batch, {
-          onConflict: "user_id,email",
-          ignoreDuplicates: false,
-        });
-        if (insertError) throw insertError;
-
-        totalInserted += batch.length;
-        setImportedCount(totalInserted);
-      }
+      const total = await saveImportedLeads({
+        userId: user.id,
+        rows,
+        defaultCampaign,
+        onProgress: setImportedCount,
+      });
 
       setStatus("success");
-      toast.success(`Successfully imported ${totalInserted} leads (duplicates updated)`);
+      toast.success(`Successfully imported ${total} leads (duplicates updated)`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to import data");
       setStatus("error");

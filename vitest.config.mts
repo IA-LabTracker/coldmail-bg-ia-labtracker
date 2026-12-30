@@ -16,8 +16,8 @@ export default defineConfig({
       provider: "v8",
       // The rules. The browser tests cover the screens.
       include: [
-        "lib/{dispatch,importParser,landingPath,leadFilters,leadStats,outreachStats}.ts",
-        "lib/{replyClassifier,resolveTemplate,scheduleDates,scheduleLogic,scheduleText}.ts",
+        "lib/{dispatch,importLeads,importParser,landingPath,leadFilters,leadStats,outreachStats}.ts",
+        "lib/{recipients,replyClassifier,resolveTemplate,scheduleDates,scheduleLogic,scheduleText}.ts",
         "lib/{validateWebhookUrl,warmupRecommendations}.ts",
         "lib/guest/{client,store}.ts",
       ],

@@ -136,7 +136,7 @@ describe("the code that writes", () => {
       .map((name) => path.join(folder, name)),
   );
   const WRITES =
-    /\.from\([^)]*\)\s*\.(insert|update|upsert|delete)\(|method:\s*["'](POST|PUT|PATCH|DELETE)["']/;
+    /\.from\([^)]*\)\s*\.(insert|update|upsert|delete)\(|saveImportedLeads\(|method:\s*["'](POST|PUT|PATCH|DELETE)["']/;
 
   it("always asks guests to sign in", () => {
     const writers = files

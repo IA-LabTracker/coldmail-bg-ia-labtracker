@@ -12,6 +12,9 @@ interface ParseImportResult {
 const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
 const MAX_ROWS = 100_000;
 
+/** Used when the spreadsheet has no region. */
+export const DEFAULT_REGION = "Utah";
+
 const VALID_EMAIL_STATUSES: ReadonlyArray<EmailStatus> = [
   "researched",
   "sent",
@@ -281,7 +284,7 @@ function processTreatedData(rawData: Record<string, unknown>[]): ParseImportResu
     rows.push({
       company,
       email,
-      region: sanitizeValue(findColumnValue(raw, "region")) || "Utah",
+      region: sanitizeValue(findColumnValue(raw, "region")) || DEFAULT_REGION,
       industry: sanitizeValue(findColumnValue(raw, "industry")),
       keywords,
       status,
@@ -354,7 +357,7 @@ function mapRawRow(
   const row: ImportRow = {
     company,
     email,
-    region: "Utah",
+    region: DEFAULT_REGION,
     industry,
     keywords,
     status: "researched" as EmailStatus,

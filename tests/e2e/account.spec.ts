@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, signIn, test, USER } from "./fixtures";
+import { answerAsSupabase, expect, signIn, test, USER } from "./fixtures";
 
 const demoButton = (page: Page) => page.getByRole("button", { name: /demo data/ });
 
@@ -119,6 +119,22 @@ test.describe(() => {
     await expect(page.getByText("Invalid login credentials")).toBeVisible();
     await expect(page).toHaveURL("/login");
   });
+});
+
+test("signing in on another tab clears the made-up data from this one", async ({ page, context, supabase }) => {
+  await page.goto("/search");
+  const campaign = page.locator('[name="campaignName"]');
+  await expect(campaign).toHaveValue("Dental Clinics");
+
+  const otherTab = await context.newPage();
+  await answerAsSupabase(otherTab, supabase);
+  await otherTab.goto("/login");
+  await signIn(otherTab);
+  await expect(otherTab).toHaveURL("/dashboard");
+
+  await expect(demoButton(page)).toBeHidden();
+  await expect(campaign).toHaveValue("");
+  expect(supabase.writes).toEqual([]);
 });
 
 test("the login never sends someone to another site", async ({ page, supabase: _ }) => {

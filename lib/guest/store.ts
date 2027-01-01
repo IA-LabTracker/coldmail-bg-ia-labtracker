@@ -20,22 +20,23 @@ export const GUEST_USER: User = {
   created_at: "",
 };
 
-/** Screens with nothing to populate, so they get no demo button. */
-const SCREENS_WITHOUT_DEMO = ["pricing", "more"];
+/** Screens with nothing to populate, so they get no demo data and no button. */
+const SCREENS_WITHOUT_DEMO = ["", "login", "signup", "terms", "pricing", "more"];
 
-const DEMO_SCREENS_KEY = "coldmail:demo-screens";
+const HIDDEN_DEMOS_KEY = "coldmail:hidden-demos";
 const TOUR_SEEN_KEY = "coldmail:tour-seen";
 
 export interface GuestState {
   isGuest: boolean;
-  demoScreens: readonly string[];
+  /** Guests see demo data on every screen, except the ones where they hid it. */
+  hiddenDemos: readonly string[];
   signInPromptOpen: boolean;
   tourOpen: boolean;
 }
 
 export const INITIAL_GUEST_STATE: GuestState = {
   isGuest: false,
-  demoScreens: [],
+  hiddenDemos: [],
   signInPromptOpen: false,
   tourOpen: false,
 };
@@ -57,9 +58,9 @@ export function subscribeToGuestState(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function readDemoScreens(): string[] {
+function readHiddenDemos(): string[] {
   try {
-    const parsed: unknown = JSON.parse(sessionStorage.getItem(DEMO_SCREENS_KEY) ?? "[]");
+    const parsed: unknown = JSON.parse(sessionStorage.getItem(HIDDEN_DEMOS_KEY) ?? "[]");
     return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string") : [];
   } catch {
     return [];
@@ -70,7 +71,7 @@ export function setGuest(isGuest: boolean) {
   // Someone with an account knows the app, so don't greet them with the tour on sign-out.
   if (!isGuest) writeStorage(TOUR_SEEN_KEY, "true");
   if (state.isGuest === isGuest) return;
-  update(isGuest ? { isGuest, demoScreens: readDemoScreens() } : INITIAL_GUEST_STATE);
+  update(isGuest ? { isGuest, hiddenDemos: readHiddenDemos() } : INITIAL_GUEST_STATE);
 }
 
 /** "/campaigns/Some%20name" and "/campaigns" are the same screen: "campaigns". */
@@ -82,8 +83,9 @@ export function screenHasDemo(screen: string): boolean {
   return !SCREENS_WITHOUT_DEMO.includes(screen);
 }
 
+/** Never true for someone signed in. */
 export function isDemoOn(screen: string): boolean {
-  return state.isGuest && state.demoScreens.includes(screen);
+  return state.isGuest && screenHasDemo(screen) && !state.hiddenDemos.includes(screen);
 }
 
 /** Toggling remounts the screen, so the button has to be told to take focus back. */
@@ -97,15 +99,15 @@ export function takeDemoButtonFocus(): boolean {
 
 export function toggleDemo(screen: string) {
   demoButtonNeedsFocus = true;
-  const demoScreens = state.demoScreens.includes(screen)
-    ? state.demoScreens.filter((s) => s !== screen)
-    : [...state.demoScreens, screen];
+  const hiddenDemos = state.hiddenDemos.includes(screen)
+    ? state.hiddenDemos.filter((s) => s !== screen)
+    : [...state.hiddenDemos, screen];
   try {
-    sessionStorage.setItem(DEMO_SCREENS_KEY, JSON.stringify(demoScreens));
+    sessionStorage.setItem(HIDDEN_DEMOS_KEY, JSON.stringify(hiddenDemos));
   } catch {
     // Storage can be blocked. The choice then lasts until the page reloads.
   }
-  update({ demoScreens });
+  update({ hiddenDemos });
 }
 
 /** Call before following a link between two screens, so demo data doesn't vanish on the way. */

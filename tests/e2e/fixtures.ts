@@ -39,7 +39,7 @@ function newSession() {
   };
 }
 
-async function answerAsSupabase(page: Page, fake: FakeSupabase) {
+export async function answerAsSupabase(page: Page, fake: FakeSupabase) {
   await page.route(`${SUPABASE_URL}/**`, async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());

@@ -34,7 +34,6 @@ describe("a guest", () => {
   });
 
   it("can't write, even if a screen forgets to ask", async () => {
-    toggleDemo("dashboard");
     for (const write of [
       supabase.from("emails").insert({ company: "Acme" }),
       supabase.from("emails").update({ company: "Acme" }).eq("id", "1"),
@@ -46,18 +45,32 @@ describe("a guest", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("sees an empty account until the demo data is on", async () => {
-    expect((await supabase.from("emails").select("*")).data).toEqual([]);
-    toggleDemo("dashboard");
+  it("sees the demo data from the start, and an empty account after hiding it", async () => {
     expect((await supabase.from("emails").select("*")).data?.length).toBeGreaterThan(50);
+    toggleDemo("dashboard");
+    expect((await supabase.from("emails").select("*")).data).toEqual([]);
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("turns the demo data on one screen at a time, and takes it along a link", () => {
-    toggleDemo("dashboard");
+  it("hides the demo data one screen at a time, and takes it along a link", () => {
+    toggleDemo("campaigns");
     expect(isDemoOn("campaigns")).toBe(false);
+    expect(isDemoOn("dashboard")).toBe(true);
     carryDemoTo("campaigns");
     expect(isDemoOn("campaigns")).toBe(true);
+  });
+
+  it("still has the demo data hidden after a reload", () => {
+    toggleDemo("dashboard");
+    setGuest(false);
+    setGuest(true);
+    expect(isDemoOn("dashboard")).toBe(false);
+  });
+
+  it("gets no demo data where there is nothing to fill in", () => {
+    for (const screen of ["", "login", "signup", "terms", "pricing", "more"]) {
+      expect(isDemoOn(screen)).toBe(false);
+    }
   });
 
   it("goes back to the same tab after signing in, but not to a made-up record", () => {
@@ -68,14 +81,15 @@ describe("a guest", () => {
 describe("someone signed in", () => {
   beforeEach(() => {
     setSignInPromptOpen(false);
-    toggleDemo("dashboard");
     setGuest(false);
   });
 
   it("is never asked to sign in and never sees made-up data", () => {
     expect(requireAccount()).toBe(true);
-    expect(getGuestState()).toMatchObject({ signInPromptOpen: false, demoScreens: [] });
-    expect(isDemoOn("dashboard")).toBe(false);
+    expect(getGuestState()).toMatchObject({ signInPromptOpen: false, hiddenDemos: [] });
+    for (const screen of ["dashboard", "campaigns", "inbox", "search", "import"]) {
+      expect(isDemoOn(screen)).toBe(false);
+    }
   });
 
   it("reads from the real database", async () => {
@@ -85,8 +99,6 @@ describe("someone signed in", () => {
 });
 
 describe("queries on the demo data", () => {
-  beforeEach(() => toggleDemo("dashboard"));
-
   it("filters, sorts and counts like the database", async () => {
     const { data, count } = await supabase
       .from("emails")

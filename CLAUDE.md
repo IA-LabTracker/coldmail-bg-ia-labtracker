@@ -268,13 +268,17 @@ Quem não tem sessão entra em todas as telas; o login só é pedido ao criar, a
 - **Escritas:** todo handler que grava, exclui ou dispara webhook começa com
   `if (!requireAccount()) return;`. Handler novo sem essa linha mostra só um erro ao visitante.
 - **`user` do `useAuth()` pode ser `GUEST_USER`.** Para saber se há login, use `isGuest`.
-- **Dados fictícios:** `lib/guest/demoData.ts`. O botão "Show demo data" vale por tela (1º segmento da URL).
+- **Dados fictícios:** `lib/guest/demoData.ts`. **A demo já vem ligada** em todas as telas. O botão "Hide demo data" /
+  "Show demo data" vale por tela (1º segmento da URL), e a escolha dura até fechar a aba. Tela sem nada para
+  preencher (login, planos) entra em `SCREENS_WITHOUT_DEMO`, em `lib/guest/store.ts`.
   Tabela ou RPC nova precisa entrar em `getDemoTables` / `runDemoRpc`; método novo do query builder,
   em `GuestQuery`.
+- **Nunca para quem tem login:** `isDemoOn` é falso sem `isGuest`, e a `key` do `GuestMode` remonta a tela no login.
+  Sem ela, um formulário aberto ficaria com dado de exemplo dentro da conta real.
 - **Tour:** driver.js em `components/guest/GuestTour.tsx`, o mesmo nas duas versões. **No máximo 3 passos:**
   boas-vindas, o menu inteiro e o botão de dados de demonstração. Os alvos são `data-tour="menu|demo|replay"`.
-- **Link entre telas no celular:** chame `carryDemoTo("<tela>")` no `onClick`, senão quem está vendo os dados de
-  demonstração chega numa tela vazia.
+- **Link entre telas no celular:** chame `carryDemoTo("<tela>")` no `onClick`, senão quem escondeu os dados de
+  demonstração na outra tela chega nela vazia.
 - **Segurança:** o middleware não bloqueia rotas, só tira quem já tem login de `/login` e `/signup`.
   Quem protege os dados é o RLS e o `auth.getUser()` de cada rota em `app/api/`.
 - **Sessão perdida não vira visitante:** `AuthContext` manda para `/login`, em todas as abas, até a pessoa

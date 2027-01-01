@@ -312,10 +312,10 @@ export function useAnalyticsData(emails: Email[]) {
   // KPI sparklines — rate-based comparison for volume-dependent metrics
   //
   // Logic per KPI:
-  //   Enviados:     absolute volume, more = good. Compare count vs count.
-  //   Abertos:      rate-based. Compare (opened/dispatched) this period vs last period.
-  //   Respondidos:  rate-based. Compare (replied/dispatched) this period vs last period.
-  //   Pesquisados:  absolute volume, more = good. Compare count vs count.
+  //   Sent:         absolute volume, more = good. Compare count vs count.
+  //   Opened:       rate-based. Compare (opened/dispatched) this period vs last period.
+  //   Replied:      rate-based. Compare (replied/dispatched) this period vs last period.
+  //   Researched:   absolute volume, more = good. Compare count vs count.
   //   Bounced:      rate-based, INVERTED. Compare (bounced/dispatched) — lower is good.
   //
   const kpiSparklines = useMemo<KPISparkline[]>(() => {
@@ -350,7 +350,7 @@ export function useAnalyticsData(emails: Email[]) {
       matchFn: (bucket: Record<string, number>) => number;
     }> = [
       {
-        label: "Enviados",
+        label: "Sent",
         value: aggregated.last30Dispatched,
         allTime: aggregated.totalDispatched,
         changePercent: absChange(aggregated.last30Dispatched, aggregated.prev30Dispatched),
@@ -358,7 +358,7 @@ export function useAnalyticsData(emails: Email[]) {
         matchFn: (b) => b._dispatched || 0,
       },
       {
-        label: "Abertos",
+        label: "Opened",
         value: aggregated.last30Opened,
         allTime: aggregated.totalOpened,
         // Compare open RATE: (opened/dispatched) this period vs last
@@ -367,7 +367,7 @@ export function useAnalyticsData(emails: Email[]) {
         matchFn: (b) => b._opened || 0,
       },
       {
-        label: "Respondidos",
+        label: "Replied",
         value: aggregated.last30Replied,
         allTime: aggregated.totalReplied,
         // Compare reply RATE: (replied/dispatched) this period vs last
@@ -376,7 +376,7 @@ export function useAnalyticsData(emails: Email[]) {
         matchFn: (b) => b._replied || 0,
       },
       {
-        label: "Pesquisados",
+        label: "Researched",
         value: aggregated.last30Researched,
         allTime: aggregated.rawResearched,
         changePercent: absChange(aggregated.last30Researched, aggregated.prev30Researched),

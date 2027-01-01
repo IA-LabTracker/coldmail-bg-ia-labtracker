@@ -100,7 +100,7 @@ function CampaignListItemImpl({ campaign, index, onRenamed }: CampaignListItemPr
 
   const createdLabel = useMemo(() => {
     if (!campaign.createdAtMs) return "—";
-    return new Date(campaign.createdAtMs).toLocaleDateString("pt-BR", {
+    return new Date(campaign.createdAtMs).toLocaleDateString("en-US", {
       day: "2-digit",
       month: "short",
       year: "numeric",

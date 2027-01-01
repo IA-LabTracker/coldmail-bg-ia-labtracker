@@ -102,7 +102,7 @@ export function DispatchDialog({
 
   // One per address, without those who can't get another email
   const { leads, reasons, isReady, failed } = useRecipients(open, selectedEmails);
-  const leftOutText = describeLeftOut(reasons, "pt");
+  const leftOutText = describeLeftOut(reasons);
 
   // --- Lead selection (shift-click) ---
   const lastClickedRef = useRef<number | null>(null);
@@ -303,7 +303,7 @@ export function DispatchDialog({
       }
 
       if (dispatches.length === 0) {
-        toast.error("Nenhum remetente habilitado para as plataformas selecionadas.");
+        toast.error("No sender is enabled for the selected platforms.");
         setLoading(false);
         return;
       }
@@ -379,14 +379,16 @@ export function DispatchDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl h-[90vh] flex flex-col gap-3">
         <DialogHeader>
-          <DialogTitle>Configurar disparo</DialogTitle>
+          <DialogTitle>
+            Send to {leads.length} lead{leads.length === 1 ? "" : "s"}
+          </DialogTitle>
           <DialogDescription>
-            Escolha quais remetentes usar em cada plataforma, depois atribua os leads.
+            Choose which senders to use on each platform, then assign the leads.
           </DialogDescription>
           {leftOutText && <p className="text-sm font-medium text-foreground">{leftOutText}.</p>}
           {failed && (
             <p className="text-sm font-medium text-red-500">
-              Não deu para conferir quem pediu para sair. Feche e tente de novo.
+              We couldn&apos;t check who opted out. Close this and try again.
             </p>
           )}
         </DialogHeader>
@@ -425,7 +427,7 @@ export function DispatchDialog({
                   </span>
                   {enabledLimit > 0 && (
                     <span className="text-[11px] text-muted-foreground">
-                      · {enabledLimit}/dia
+                      · {enabledLimit}/day
                     </span>
                   )}
                   <div className="ml-auto flex items-center gap-2">
@@ -485,7 +487,7 @@ export function DispatchDialog({
                                       : "border-transparent bg-muted/50 text-muted-foreground/50 line-through",
                                   )}
                                   onClick={() => toggleSender(se.id)}
-                                  title={`${se.email_address}${se.daily_limit > 0 ? ` · ${se.daily_limit}/dia` : ""}`}
+                                  title={`${se.email_address}${se.daily_limit > 0 ? ` · ${se.daily_limit}/day` : ""}`}
                                 >
                                   {se.email_address.split("@")[0]}
                                 </button>
@@ -534,7 +536,7 @@ export function DispatchDialog({
                 disabled={enabledByPlatform.size === 0}
               >
                 <Shuffle className="h-3 w-3" />
-                Distribuir
+                Distribute
               </Button>
               {platforms.map((pg) => (
                 <Button
@@ -545,7 +547,7 @@ export function DispatchDialog({
                   onClick={() => assignAllToPlatform(pg.platform)}
                   disabled={!enabledByPlatform.has(pg.platform)}
                 >
-                  Todos →
+                  All →
                   <PlatformIndicator platform={pg.platform} />
                 </Button>
               ))}
@@ -565,7 +567,7 @@ export function DispatchDialog({
               Lead
             </span>
             <span className="w-[140px] shrink-0 text-[11px] font-medium uppercase tracking-wide text-muted-foreground text-right">
-              Plataforma
+              Platform
             </span>
           </div>
 
@@ -624,7 +626,7 @@ export function DispatchDialog({
                         <PlatformIndicator platform={assignedPlatform} />
                       </button>
                     ) : (
-                      <span className="text-[11px] text-red-400">Sem plataforma</span>
+                      <span className="text-[11px] text-red-400">No platform</span>
                     )}
                   </div>
                 </div>
@@ -641,7 +643,7 @@ export function DispatchDialog({
             </span>
             {summary.unassigned > 0 && (
               <span className="text-red-500 font-medium">
-                {summary.unassigned} sem plataforma
+                {summary.unassigned} without a platform
               </span>
             )}
             {Array.from(summary.groups.entries()).map(([platformKey, count]) => {
@@ -677,7 +679,7 @@ export function DispatchDialog({
               }}
               disabled={loading}
             />
-            <span className="text-xs font-medium text-foreground">Agendar</span>
+            <span className="text-xs font-medium text-foreground">Send later</span>
             {scheduleEnabled && (
               <Input
                 type="datetime-local"

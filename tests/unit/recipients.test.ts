@@ -105,11 +105,11 @@ describe("splitting the selection", () => {
     expect(reasons).toEqual(["bounced", "replied"]);
   });
 
-  it("is told in the language of the screen, and not at all when nobody is out", () => {
+  it("is told with the reasons, and not at all when nobody is out", () => {
     expect(describeLeftOut(["replied", "optedOut", "replied"])).toBe(
       "3 left out: 1 said no or opted out, 2 already replied",
     );
-    expect(describeLeftOut(["bounced"], "pt")).toBe("1 de fora: 1 com e-mail devolvido");
+    expect(describeLeftOut(["bounced"])).toBe("1 left out: 1 bounced");
     expect(describeLeftOut([])).toBeUndefined();
   });
 });

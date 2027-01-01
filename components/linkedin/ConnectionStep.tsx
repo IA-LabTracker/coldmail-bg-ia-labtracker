@@ -44,19 +44,19 @@ const STATUS_CONFIG: Record<
     textColor: "text-green-700 dark:text-green-400",
   },
   CONNECTING: {
-    label: "Conectando...",
+    label: "Connecting...",
     icon: <Loader2 className="h-4 w-4 animate-spin" />,
     dotColor: "bg-yellow-500",
     textColor: "text-yellow-700",
   },
   STOPPED: {
-    label: "Parado",
+    label: "Stopped",
     icon: <WifiOff className="h-4 w-4" />,
     dotColor: "bg-orange-500",
     textColor: "text-orange-700",
   },
   ERROR: {
-    label: "Erro",
+    label: "Error",
     icon: <WifiOff className="h-4 w-4" />,
     dotColor: "bg-red-500",
     textColor: "text-red-700",
@@ -246,7 +246,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
                   : "text-gray-400 dark:text-gray-500"
               }`}
             >
-              {isConnected ? "Ativo" : "Inativo"}
+              {isConnected ? "Active" : "Inactive"}
             </span>
           </div>
         </CardTitle>
@@ -322,7 +322,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
                           size="sm"
                           className="text-xs"
                         >
-                          Usar
+                          Use
                         </Button>
                       )}
                       {isSelected && (
@@ -346,7 +346,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-gray-500">
-              Conecte sua conta LinkedIn via Unipile para iniciar campanhas
+              Connect your LinkedIn account via Unipile to start campaigns
             </p>
           </div>
         )}
@@ -361,7 +361,7 @@ export function ConnectionStep({ accountId, onAccountIdChange }: ConnectionStepP
             size="sm"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <LinkIcon className="h-4 w-4" />}
-            {activeAccounts.length > 0 ? "Conectar outra conta" : "Conectar LinkedIn"}
+            {activeAccounts.length > 0 ? "Connect another account" : "Connect LinkedIn"}
           </Button>
           {accounts.length > 0 && (
             <Button

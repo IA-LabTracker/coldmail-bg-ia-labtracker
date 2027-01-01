@@ -24,7 +24,7 @@ export function WarmupTab() {
     updateSettings,
     resetProgress,
     markToppedOut,
-  } = useSenderWarmups(24, "en");
+  } = useSenderWarmups();
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
 
   // Fire toast when a warm-up reaches daily_limit for the first time.

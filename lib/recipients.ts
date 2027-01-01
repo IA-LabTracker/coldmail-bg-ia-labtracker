@@ -9,23 +9,10 @@ export type LeftOutReason = (typeof REASONS)[number];
 /** Reason by address, in lower case. */
 export type LeftOut = Map<string, LeftOutReason>;
 
-const LABELS: Record<"en" | "pt", { leftOut: string; reasons: Record<LeftOutReason, string> }> = {
-  en: {
-    leftOut: "left out",
-    reasons: {
-      optedOut: "said no or opted out",
-      bounced: "bounced",
-      replied: "already replied",
-    },
-  },
-  pt: {
-    leftOut: "de fora",
-    reasons: {
-      optedOut: "sem interesse ou com pedido para sair",
-      bounced: "com e-mail devolvido",
-      replied: "já com resposta",
-    },
-  },
+const LABELS: Record<LeftOutReason, string> = {
+  optedOut: "said no or opted out",
+  bounced: "bounced",
+  replied: "already replied",
 };
 
 /** PostgREST returns at most this many rows per request. */
@@ -118,15 +105,11 @@ export function splitRecipients(leads: Email[], leftOut: LeftOut): Recipients {
 }
 
 /** "3 left out: 1 bounced, 2 already replied". Nothing if nobody was. */
-export function describeLeftOut(
-  reasons: LeftOutReason[],
-  language: "en" | "pt" = "en",
-): string | undefined {
+export function describeLeftOut(reasons: LeftOutReason[]): string | undefined {
   if (reasons.length === 0) return undefined;
-  const labels = LABELS[language];
   const parts = REASONS.flatMap((reason) => {
     const count = reasons.filter((other) => other === reason).length;
-    return count > 0 ? `${count} ${labels.reasons[reason]}` : [];
+    return count > 0 ? `${count} ${LABELS[reason]}` : [];
   });
-  return `${reasons.length} ${labels.leftOut}: ${parts.join(", ")}`;
+  return `${reasons.length} left out: ${parts.join(", ")}`;
 }

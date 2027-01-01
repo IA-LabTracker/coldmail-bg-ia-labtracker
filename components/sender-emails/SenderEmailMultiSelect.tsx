@@ -32,14 +32,14 @@ const PLATFORM_LABELS: Record<string, string> = {
   zapmail: "Zapmail",
   google: "Gmail",
   outlook: "Outlook",
-  none: "Outros",
+  none: "Other",
 };
 
 export function SenderEmailMultiSelect({
   senderEmails,
   selectedIds,
   onChange,
-  placeholder = "Selecionar remetentes",
+  placeholder = "Select senders",
   disabled = false,
 }: SenderEmailMultiSelectProps) {
   const [open, setOpen] = useState(false);
@@ -163,7 +163,7 @@ export function SenderEmailMultiSelect({
                     className="h-3.5 w-3.5"
                   />
                   <span className="text-sm font-medium text-foreground">
-                    Todos ({activeEmails.length})
+                    All ({activeEmails.length})
                   </span>
                 </div>
                 <div className="mx-2 border-b" />
@@ -203,7 +203,7 @@ export function SenderEmailMultiSelect({
                     {platform !== "none" ? (
                       <PlatformIndicator platform={platform} size="md" />
                     ) : (
-                      <span className="text-xs font-medium text-muted-foreground">Outros</span>
+                      <span className="text-xs font-medium text-muted-foreground">Other</span>
                     )}
                     <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">
                       {platformIds.filter((id) => selectedIds.includes(id)).length}/{emails.length}
@@ -244,7 +244,7 @@ export function SenderEmailMultiSelect({
 
             {activeEmails.length === 0 && (
               <div className="px-3 py-4 text-center text-sm text-muted-foreground">
-                Nenhum remetente ativo.
+                No active senders.
               </div>
             )}
           </div>

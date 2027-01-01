@@ -276,7 +276,7 @@ test("sending leaves out who opted out, bounced or already replied, and says so"
 
   await openSendDialogWithEveryLead(page, info.project.name === "phone");
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText(/^3 (left out|de fora): /)).toBeVisible();
+  await expect(dialog.getByText(/^3 left out: /)).toBeVisible();
   await dialog.getByRole("button", { name: /^Send (now|2 leads)$/ }).click();
 
   await expect(page.getByText(/^2 leads /)).toBeVisible();
@@ -298,7 +298,7 @@ test.describe(() => {
 
     await openSendDialogWithEveryLead(page, info.project.name === "phone");
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText(/couldn't check who opted out|conferir quem pediu para sair/)).toBeVisible();
+    await expect(dialog.getByText(/couldn't check who opted out/)).toBeVisible();
     await expect(dialog.getByRole("button", { name: /^Send (now|\d+ leads)$/ })).toBeDisabled();
     expect(sent).toEqual([]);
   });

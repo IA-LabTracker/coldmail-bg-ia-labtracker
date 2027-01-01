@@ -297,7 +297,7 @@ os dois, e ele pediu o original de volta: gostou do visual novo só no celular.
   nunca importa de `components/phone` (só os componentes que escolhem a versão).
 - **Regra de negócio é uma só:** consulta, gravação e cálculo ficam em `hooks/` e `lib/`. Conserto que não estiver
   lá precisa ser feito nas duas versões.
-- **Textos:** a aba de warm-up do computador é em português; o celular é todo em inglês.
+- **Textos:** o app é todo em inglês, no computador e no celular.
 
 **No celular:**
 

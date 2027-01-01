@@ -206,7 +206,7 @@ export default function SenderEmailsPage() {
               ) : (
                 <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
               )}
-              Sincronizar Zapmail
+              Sync Zapmail
             </Button>
             <Button onClick={handleOpenCreate} size="sm">
               <Plus className="mr-1.5 h-3.5 w-3.5" />

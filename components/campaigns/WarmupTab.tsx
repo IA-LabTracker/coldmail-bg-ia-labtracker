@@ -34,9 +34,9 @@ function SummaryBar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-10 gap-y-3 border-b border-border pb-4">
-      <Stat label="Ativos" value={`${activeCount}`} sub={`/ ${totalSenders}`} />
+      <Stat label="Active" value={`${activeCount}`} sub={`/ ${totalSenders}`} />
       <Stat
-        label="Warm-up hoje"
+        label="Warm-up today"
         value={`${totalWarmupSent}`}
         sub={`/ ${totalWarmupToday}`}
       />

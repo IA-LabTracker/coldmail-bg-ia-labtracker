@@ -117,7 +117,7 @@ export default function CampaignsPage() {
         ) : (
           <Tabs value={tab} onValueChange={(v) => setTab(v as "list" | "warmup")}>
             <TabsList>
-              <TabsTrigger value="list">Campanhas</TabsTrigger>
+              <TabsTrigger value="list">Campaigns</TabsTrigger>
               <TabsTrigger value="warmup">Warm-up</TabsTrigger>
             </TabsList>
 

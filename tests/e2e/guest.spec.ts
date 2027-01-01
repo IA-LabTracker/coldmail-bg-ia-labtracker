@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 const demoButton = (page: Page, action: "Show" | "Hide") =>
   page.getByRole("button", { name: `${action} demo data` });
 
-test("a first visit opens the tour, and its last step fills in the screen", async ({ page }) => {
+test("a first visit opens the tour over a screen that is already filled in", async ({ page }) => {
   // Runs after the one that skips the tour. Only once, so the reload below is a second visit.
   await page.addInitScript(() => {
     if (sessionStorage.getItem("visited")) return;
@@ -21,13 +21,21 @@ test("a first visit opens the tour, and its last step fills in the screen", asyn
   await tour.getByRole("button", { name: "Start" }).click();
   await expect(tour).toContainText("Everything is in this menu");
   await tour.getByRole("button", { name: "Next" }).click();
-  await expect(tour).toContainText("See it filled in");
-  await tour.getByRole("button", { name: "Show demo data" }).click();
+  await expect(tour).toContainText("Everything here is made up");
+  await tour.getByRole("button", { name: "Done" }).click();
   await expect(demoButton(page, "Hide")).toBeVisible();
 
   await page.reload();
   await expect(demoButton(page, "Hide")).toBeVisible();
   await expect(tour).toBeHidden();
+});
+
+test("hiding the demo data lasts after a reload", async ({ page }) => {
+  await page.goto("/campaigns");
+  await demoButton(page, "Hide").click();
+  await expect(demoButton(page, "Show")).toBeVisible();
+  await page.reload();
+  await expect(demoButton(page, "Show")).toBeVisible();
 });
 
 /** What the screen shows, with what is typed in its fields. */
@@ -41,10 +49,9 @@ async function content(page: Page) {
 
 // Bigger screens have no Leads tab. They go to the dashboard, which has the same list.
 for (const { href } of PHONE_SCREENS) {
-  test(`${href} opens without an account, empty and with demo data`, async ({ page }) => {
+  test(`${href} opens without an account, with demo data and empty`, async ({ page }) => {
     await page.goto(href);
 
-    await demoButton(page, "Show").click();
     await expect(demoButton(page, "Hide")).toBeVisible();
     const filled = await content(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

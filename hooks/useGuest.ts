@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   INITIAL_GUEST_STATE,
   getGuestState,
+  isDemoOn,
   screenFromPath,
   screenHasDemo,
   subscribeToGuestState,
@@ -23,6 +24,6 @@ export function useGuest() {
     ...state,
     screen,
     hasDemo: screenHasDemo(screen),
-    isDemo: state.isGuest && state.demoScreens.includes(screen),
+    isDemo: state.isGuest && isDemoOn(screen),
   };
 }

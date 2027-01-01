@@ -20,7 +20,8 @@ export function GuestMode({ children }: { children: ReactNode }) {
 
   return (
     <>
-      {/* The key remounts the screen on toggle, so it reloads with the other data. */}
+      {/* The key remounts the screen on toggle, so it reloads with the other data. It also does
+          on sign-in, so made-up data never stays in a screen or a form of a real account. */}
       <Fragment key={isDemo ? "demo" : "default"}>{children}</Fragment>
       {isGuest && (
         <>
